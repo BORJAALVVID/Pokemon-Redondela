@@ -69,9 +69,16 @@
       battleMenuParty: $('battle-menu-party'),
       battlePartyList: $('battle-party-list'),
       btnPartyBack: $('btn-party-back'),
+      screenFlash: $('screen-flash'),
     };
 
     let toastTimer = null;
+    // Animated HP drain (FireRed): numbers tick down with a tick sound.
+    let hudTweenTimer = null;
+    let hudTweenId = 0;
+    // Typewriter text (FireRed): letters appear one by one.
+    let typeTimer = null;
+    let typeSeq = 0;
 
     function mountImg(containerId, src, alt) {
       const box = $(containerId);
@@ -182,7 +189,6 @@
         els.playerLv.textContent = `Nv.${p.level}`;
         els.playerHpFill.style.width = `${Math.round(pRatio * 100)}%`;
         els.playerHpFill.style.backgroundColor = hpColor(pRatio);
-        els.playerHpText.textContent = `${p.hp}/${p.maxHp}`;
         els.playerStatus.classList.toggle('hidden', !p.status);
         els.playerStatus.textContent = p.status ? p.status.toUpperCase() : '';
 
@@ -190,12 +196,104 @@
         const span = Math.max(1, p.nextLevelExp - curFloor);
         const expRatio = Math.max(0, Math.min(1, (p.exp - curFloor) / span));
         els.playerExpFill.style.width = `${Math.round(expRatio * 100)}%`;
+
+        // Animated HP drain (FireRed): the numbers tick down with a tick
+        // sound instead of jumping straight to the new value.
+        const prevShown = els.playerHpText.dataset.shownHp;
+        const shownFrom = prevShown !== undefined && prevShown !== '' ? parseInt(prevShown, 10) : p.hp;
+        if (shownFrom !== p.hp && !Number.isNaN(shownFrom)) {
+          animateHpText(p, shownFrom);
+        } else {
+          els.playerHpText.textContent = `${p.hp}/${p.maxHp}`;
+          els.playerHpText.dataset.shownHp = String(p.hp);
+        }
       }
+    }
+
+    function animateHpText(pokemon, fromHp) {
+      hudTweenId += 1;
+      const myId = hudTweenId;
+      if (hudTweenTimer) global.clearTimeout(hudTweenTimer);
+      let shown = fromHp;
+      const step = () => {
+        if (myId !== hudTweenId) return;
+        const target = pokemon.hp;
+        if (shown === target) {
+          els.playerHpText.textContent = `${target}/${pokemon.maxHp}`;
+          els.playerHpText.dataset.shownHp = String(target);
+          hudTweenTimer = null;
+          return;
+        }
+        // Drain ~1 HP every 18 ms (faster for big drops), like FireRed.
+        const diff = Math.abs(shown - target);
+        shown += shown < target ? Math.max(1, Math.ceil(diff / 8)) : -Math.max(1, Math.ceil(diff / 8));
+        els.playerHpText.textContent = `${shown}/${pokemon.maxHp}`;
+        els.playerHpText.dataset.shownHp = String(shown);
+        if (PokeRedondela.Audio && PokeRedondela.Audio.sfx) PokeRedondela.Audio.sfx.hpTick();
+        hudTweenTimer = global.setTimeout(step, 18);
+      };
+      step();
+    }
+
+    // Stops any HP drain animation still running (battle over).
+    function stopBattleHudAnim() {
+      hudTweenId += 1;
+      if (hudTweenTimer) {
+        global.clearTimeout(hudTweenTimer);
+        hudTweenTimer = null;
+      }
+      // Forget the last shown HP so the next battle starts at its real value.
+      if (els.playerHpText) els.playerHpText.dataset.shownHp = '';
+      typeSeq += 1;
+      if (typeTimer) {
+        global.clearTimeout(typeTimer);
+        typeTimer = null;
+      }
+    }
+
+    // Typewriter text (FireRed): letters appear one by one, ~14 ms each.
+    let typeEl = null;
+    let typeFull = '';
+    function typeInto(el, text) {
+      typeSeq += 1;
+      const seq = typeSeq;
+      if (typeTimer) {
+        global.clearTimeout(typeTimer);
+        typeTimer = null;
+      }
+      typeEl = el;
+      typeFull = text;
+      el.textContent = '';
+      let i = 0;
+      const tick = () => {
+        if (seq !== typeSeq) return;
+        i += 1;
+        el.textContent = text.slice(0, i);
+        if (i < text.length) {
+          typeTimer = global.setTimeout(tick, 14);
+        } else {
+          typeTimer = null;
+        }
+      };
+      tick();
+    }
+
+    function isTyping() {
+      return typeTimer !== null;
+    }
+
+    // A completes the text instantly instead of advancing (FireRed).
+    function completeTyping() {
+      if (typeTimer) {
+        global.clearTimeout(typeTimer);
+        typeTimer = null;
+      }
+      if (typeEl) typeEl.textContent = typeFull;
     }
 
     function setBattlePanelView(view, messageText, showArrow) {
       if (typeof messageText === 'string') {
-        els.battleMsgText.textContent = messageText;
+        typeInto(els.battleMsgText, messageText);
       }
       els.battleMsgArrow.classList.toggle('hidden', !showArrow);
       els.battleMsgBox.classList.toggle('hidden', view === 'moves' || view === 'bag' || view === 'party');
@@ -279,6 +377,7 @@
         els.dialogueSpeaker.classList.add('hidden');
       }
       els.dialogueText.textContent = text;
+      typeInto(els.dialogueText, text);
       els.dialogueChoices.innerHTML = '';
 
       if (choices && choices.length > 0) {
@@ -427,6 +526,9 @@
       updateOverworldHud,
       showToast,
       renderBattleHud,
+      stopBattleHudAnim,
+      isTyping,
+      completeTyping,
       setBattlePanelView,
       renderBattleMoves,
       renderBattleBag,

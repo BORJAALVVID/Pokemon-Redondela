@@ -220,9 +220,16 @@
       }
     }
 
+    // Tile being rustled by the player stepping into tall grass (FireRed).
+    let rustleTile = null;
+
     function drawTallGrass(ctx, px, py, timeMs, tx, ty) {
       const s = C.tileSize;
-      const sway = Math.floor(timeMs / 460 + (tx + ty) * 0.25) % 2;
+      const rustling = rustleTile && rustleTile.x === tx && rustleTile.y === ty && timeMs < rustleTile.until;
+      // Rustling grass shakes fast; idle grass sways slowly.
+      const sway = rustling
+        ? Math.floor(timeMs / 55) % 2
+        : Math.floor(timeMs / 460 + (tx + ty) * 0.25) % 2;
 
       // Ground dark grass bed
       ctx.fillStyle = Col.tallGrassBase;
@@ -788,6 +795,18 @@
       const mapW = World.getMapWidth() * s;
       const mapH = World.getMapHeight() * s;
 
+      // Bump recoil: the player leans 2 px toward the wall and back (FireRed).
+      let bumpDX = 0;
+      let bumpDY = 0;
+      if (state.bump && timeMs < state.bump.until) {
+        const k = 1 - (timeMs - state.bump.start) / 120;
+        const vec = World.DIR_VECTORS[state.bump.dir] || { dx: 0, dy: 0 };
+        bumpDX = Math.round(vec.dx * 2 * k);
+        bumpDY = Math.round(vec.dy * 2 * k);
+      }
+
+      rustleTile = state.grassRustle || null;
+
       const px = state.visualPos.x * s;
       const py = state.visualPos.y * s;
 
@@ -832,19 +851,20 @@
 
       // Entities sorted by Y for crisp depth overlap
       const entities = World.NPCS.map((npc) => ({
-        y: npc.y,
+        y: (npc.vy !== undefined ? npc.vy : npc.y),
         draw: () => {
-          const sp = Sprites.getCharacterCanvas(npc.sprite, npc.dir, 0);
-          const dx = npc.x * s - camX;
-          const dy = npc.y * s - camY - 2;
-          // 32x32 art downsampled to one tile with smoothing for a clean look
-          wCtx.imageSmoothingEnabled = true;
+          const vx = npc.vx !== undefined ? npc.vx : npc.x;
+          const vy = npc.vy !== undefined ? npc.vy : npc.y;
+          const sp = Sprites.getCharacterCanvas(npc.sprite, npc.dir, npc.stepFrame || 0);
+          const dx = Math.round(vx * s - camX);
+          const dy = Math.round(vy * s - camY - 2);
+          // Native 16×16 pixel art, drawn crisp (no smoothing) like the GBA.
           wCtx.drawImage(sp, dx, dy, s, s);
-          wCtx.imageSmoothingEnabled = false;
 
-          // Exclamation marker bobbing above Rival by the fountain
-          if (npc.role === 'rival') {
-            const bob = Math.floor(timeMs / 320) % 2;
+          // "!" reaction when the player talks to this NPC (FireRed).
+          // It is NOT permanent: it only shows ~600 ms after being spoken to.
+          if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
+            const bob = Math.floor(timeMs / 160) % 2;
             wCtx.fillStyle = Col.outline;
             wCtx.fillRect(dx + 5, dy - 9 + bob, 6, 7);
             wCtx.fillStyle = Col.gold;
@@ -860,12 +880,9 @@
         y: state.visualPos.y,
         draw: () => {
           const role = (state.trainer && state.trainer.id) || 'kino';
-          const stepFrame = state.isMoving ? (Math.floor(timeMs / 95) % 2) + 1 : 0;
-          const sp = Sprites.getCharacterCanvas(role, state.playerPos.dir, stepFrame);
-          // 32x32 art downsampled to one tile with smoothing for a clean look
-          wCtx.imageSmoothingEnabled = true;
-          wCtx.drawImage(sp, Math.round(px - camX), Math.round(py - camY - 2), s, s);
-          wCtx.imageSmoothingEnabled = false;
+          const sp = Sprites.getCharacterCanvas(role, state.playerPos.dir, state.stepFrame || 0);
+          // Native 16×16 pixel art, drawn crisp (no smoothing) like the GBA.
+          wCtx.drawImage(sp, Math.round(px - camX) + bumpDX, Math.round(py - camY - 2) + bumpDY, s, s);
         },
       });
 
@@ -873,156 +890,228 @@
       entities.forEach((e) => e.draw());
     }
 
+    // Battle scene in the single 240×160 GBA resolution (same as the overworld).
+    // Layout (FireRed): sky 0–64, field 64–160; enemy platform top-right,
+    // player platform bottom-left; HP boxes are HTML overlays positioned in %
+    // of this same 3:2 screen, so they can never drift over the sprites.
     function renderBattle(battleState, timeMs) {
       const w = C.battleWidth;
       const h = C.battleHeight;
       bCtx.clearRect(0, 0, w, h);
 
+      const anim = (battleState && battleState.anim) || {};
+      // Screen shake on super-effective hits (deterministic jitter).
+      if (anim.shakeUntil && timeMs < anim.shakeUntil) {
+        const j = Math.floor(timeMs / 33) % 4;
+        bCtx.save();
+        bCtx.translate(j === 0 ? 2 : j === 1 ? -2 : j === 2 ? 1 : -1, j % 2 === 0 ? 1 : -1);
+      }
+
       // ---- SKY & HORIZON ----
-      const skyGrad = bCtx.createLinearGradient(0, 0, 0, 86);
-      skyGrad.addColorStop(0, '#58b0f8');
-      skyGrad.addColorStop(0.55, '#a8e0ff');
-      skyGrad.addColorStop(1, '#e8fae0');
+      const skyGrad = bCtx.createLinearGradient(0, 0, 0, 64);
+      skyGrad.addColorStop(0, '#8ec8f8');
+      skyGrad.addColorStop(0.55, '#c4e8ff');
+      skyGrad.addColorStop(1, '#eefbe8');
       bCtx.fillStyle = skyGrad;
-      bCtx.fillRect(0, 0, w, 86);
+      bCtx.fillRect(0, 0, w, 64);
 
       // Soft stepped pixel clouds
-      bCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      bCtx.fillRect(18, 16, 46, 8);
-      bCtx.fillRect(28, 10, 26, 6);
-      bCtx.fillRect(140, 22, 54, 7);
-      bCtx.fillRect(154, 16, 28, 6);
-      bCtx.fillRect(252, 14, 48, 8);
-      bCtx.fillRect(262, 9, 24, 5);
+      bCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      bCtx.fillRect(14, 12, 34, 6);
+      bCtx.fillRect(20, 8, 20, 4);
+      bCtx.fillRect(104, 18, 40, 5);
+      bCtx.fillRect(114, 14, 20, 4);
+      bCtx.fillRect(188, 10, 36, 6);
+      bCtx.fillRect(196, 6, 18, 4);
 
-      // Distant Redondela Viaduct arches
-      bCtx.fillStyle = '#708498';
-      bCtx.fillRect(0, 50, w, 7);
-      bCtx.fillStyle = '#506478';
-      for (let x = 0; x < w; x += 26) {
-        bCtx.fillRect(x, 57, 6, 26);
-        bCtx.fillRect(x + 6, 57, 20, 3);
+      // Distant Redondela Viaduct arches (pale, low — it must not fight the sprites)
+      bCtx.fillStyle = '#93a5b5';
+      bCtx.fillRect(0, 42, w, 5);
+      bCtx.fillStyle = '#6d7f92';
+      for (let x = 0; x < w; x += 24) {
+        bCtx.fillRect(x, 47, 5, 15);
+        bCtx.fillRect(x + 5, 47, 19, 2);
       }
 
       // Distant Alameda tree canopy silhouette
-      bCtx.fillStyle = '#2d7a36';
-      for (let x = -8; x < w + 16; x += 20) {
+      bCtx.fillStyle = '#3a8a42';
+      for (let x = -6; x < w + 14; x += 18) {
         bCtx.beginPath();
-        bCtx.arc(x, 78, 16, Math.PI, 0);
+        bCtx.arc(x, 62, 13, Math.PI, 0);
         bCtx.fill();
       }
-      bCtx.fillStyle = '#409c44';
-      for (let x = 2; x < w + 16; x += 24) {
+      bCtx.fillStyle = '#4fae52';
+      for (let x = 3; x < w + 14; x += 22) {
         bCtx.beginPath();
-        bCtx.arc(x, 82, 13, Math.PI, 0);
+        bCtx.arc(x, 64, 10, Math.PI, 0);
         bCtx.fill();
       }
 
       // ---- TEXTURED MEADOW BATTLEFIELD ----
       bCtx.fillStyle = '#68c048';
-      bCtx.fillRect(0, 82, w, h - 82);
+      bCtx.fillRect(0, 64, w, h - 64);
 
       // Alternating horizontal grass bands for classic GBA depth
       bCtx.fillStyle = '#58b03c';
-      bCtx.fillRect(0, 94, w, 10);
-      bCtx.fillRect(0, 118, w, 12);
-      bCtx.fillRect(0, 142, w, 14);
+      bCtx.fillRect(0, 76, w, 8);
+      bCtx.fillRect(0, 100, w, 10);
+      bCtx.fillRect(0, 124, w, 10);
+      bCtx.fillRect(0, 148, w, 12);
 
       // Subtle grass blade specks across field
       bCtx.fillStyle = '#3c8828';
-      for (let i = 0; i < 24; i++) {
-        const fx = (i * 47 + 13) % w;
-        const fy = 86 + ((i * 29) % 64);
+      for (let i = 0; i < 20; i++) {
+        const fx = (i * 37 + 11) % w;
+        const fy = 68 + ((i * 23) % 86);
         bCtx.fillRect(fx, fy, 3, 2);
         bCtx.fillRect(fx + 2, fy - 1, 1, 1);
       }
       bCtx.fillStyle = '#92e068';
-      for (let i = 0; i < 16; i++) {
-        const fx = (i * 61 + 7) % w;
-        const fy = 88 + ((i * 31) % 60);
+      for (let i = 0; i < 14; i++) {
+        const fx = (i * 53 + 5) % w;
+        const fy = 70 + ((i * 29) % 82);
         bCtx.fillRect(fx, fy, 2, 1);
       }
 
-      // ---- ENEMY PLATFORM (top right) ----
+      // ---- ENEMY PLATFORM (top right, centre 180,80) ----
       bCtx.fillStyle = '#a07840';
       bCtx.beginPath();
-      bCtx.ellipse(238, 82, 52, 14, 0, 0, Math.PI * 2);
+      bCtx.ellipse(180, 80, 48, 12, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#38782c';
       bCtx.beginPath();
-      bCtx.ellipse(238, 79, 50, 13, 0, 0, Math.PI * 2);
+      bCtx.ellipse(180, 78, 46, 11, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#90de68';
       bCtx.beginPath();
-      bCtx.ellipse(238, 75, 46, 10, 0, 0, Math.PI * 2);
+      bCtx.ellipse(180, 75, 42, 9, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#b4f08c';
       bCtx.beginPath();
-      bCtx.ellipse(234, 73, 30, 5, 0, 0, Math.PI * 2);
+      bCtx.ellipse(176, 73, 28, 4, 0, 0, Math.PI * 2);
       bCtx.fill();
 
-      // ---- PLAYER PLATFORM (bottom left) ----
+      // ---- PLAYER PLATFORM (bottom left, centre 58,112) ----
       bCtx.fillStyle = '#946c38';
       bCtx.beginPath();
-      bCtx.ellipse(82, 144, 62, 16, 0, 0, Math.PI * 2);
+      bCtx.ellipse(58, 112, 56, 13, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#307024';
       bCtx.beginPath();
-      bCtx.ellipse(82, 141, 60, 15, 0, 0, Math.PI * 2);
+      bCtx.ellipse(58, 110, 54, 12, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#88d860';
       bCtx.beginPath();
-      bCtx.ellipse(82, 137, 56, 12, 0, 0, Math.PI * 2);
+      bCtx.ellipse(58, 107, 50, 10, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#b0f084';
       bCtx.beginPath();
-      bCtx.ellipse(76, 135, 36, 6, 0, 0, Math.PI * 2);
+      bCtx.ellipse(52, 105, 32, 5, 0, 0, Math.PI * 2);
       bCtx.fill();
 
-      if (!battleState) return;
+      if (!battleState) {
+        if (anim.shakeUntil && timeMs < anim.shakeUntil) bCtx.restore();
+        return;
+      }
 
-      const anim = battleState.anim || {};
       const bob = Math.sin(timeMs / 260) * 2;
 
-      // Enemy Pokémon or Poké Ball during capture animation
+      // Intro: enemy slides in from the right.
+      let enemySlideX = 0;
+      if (anim.introEnemyUntil && timeMs < anim.introEnemyUntil) {
+        const t = 1 - (anim.introEnemyUntil - timeMs) / 450;
+        enemySlideX = Math.round((1 - t * t) * 90);
+      }
+
+      // Faint: the sinking + fading animation (FireRed style). Only the
+      // Pokémon that actually fainted sinks — a switched-in replacement
+      // must not inherit the animation.
+      function faintTransform(side) {
+        if (!anim.faint || anim.faint.side !== side) return null;
+        const mon = side === 'enemy' ? battleState.enemyActive : battleState.playerActive;
+        if (anim.faint.mon !== mon) return null;
+        const t = Math.min(1, (timeMs - anim.faint.start) / 600);
+        if (t >= 1) return null;
+        return { sink: Math.round(t * 24), alpha: 1 - t * 0.9 };
+      }
+
+      // Enemy Pokémon or Poké Ball during capture animation. The fainting
+      // sprite stays visible while it sinks (its HP is already 0 by then).
+      const enemyFainting =
+        anim.faint &&
+        anim.faint.side === 'enemy' &&
+        anim.faint.mon === battleState.enemyActive &&
+        timeMs < anim.faint.start + 600;
       if (anim.pokeball) {
         const pb = Sprites.getPokemonCanvas('pokeball', 2);
-        const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 4 : 0;
+        const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
         bCtx.fillStyle = Col.shadowStrong;
         bCtx.beginPath();
-        bCtx.ellipse(Math.round(anim.pokeball.x + 16), 76, 12, 4, 0, 0, Math.PI * 2);
+        bCtx.ellipse(180, 78, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
-        bCtx.drawImage(pb, Math.round(anim.pokeball.x + shakeX), Math.round(anim.pokeball.y));
-      } else if (battleState.enemyActive && battleState.enemyActive.hp > 0) {
+        bCtx.drawImage(pb, Math.round(164 + shakeX), Math.round(28));
+      } else if (battleState.enemyActive && (battleState.enemyActive.hp > 0 || enemyFainting)) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
           const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
-          const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -12 : 0;
+          const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -10 : 0;
+          const ft = faintTransform('enemy');
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
-          bCtx.ellipse(Math.round(238 + lungeX), 76, 22, 6, 0, 0, Math.PI * 2);
+          bCtx.ellipse(Math.round(180 + lungeX + enemySlideX), 78, 20, 5, 0, 0, Math.PI * 2);
           bCtx.fill();
-          bCtx.drawImage(eSprite, Math.round(206 + lungeX), Math.round(18 + bob));
+          if (ft) bCtx.globalAlpha = ft.alpha;
+          bCtx.drawImage(eSprite, Math.round(148 + lungeX + enemySlideX), Math.round(16 + bob + (ft ? ft.sink : 0)));
+          bCtx.globalAlpha = 1;
         }
       }
 
-      // Player Pokémon
-      if (battleState.playerActive && battleState.playerActive.hp > 0) {
-        const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
-        if (!flashHide) {
-          const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 2);
-          const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 14 : 0;
-          bCtx.fillStyle = Col.shadowStrong;
-          bCtx.beginPath();
-          bCtx.ellipse(Math.round(80 + lungeX), 137, 26, 7, 0, 0, Math.PI * 2);
-          bCtx.fill();
-          bCtx.save();
-          bCtx.translate(Math.round(112 + lungeX), Math.round(74 - bob * 0.7));
-          bCtx.scale(-1, 1);
-          bCtx.drawImage(pSprite, 0, 0);
-          bCtx.restore();
+      // Intro: the player's Poké Ball arcs in from the bottom-left.
+      if (anim.ballArc && timeMs < anim.ballArc.until) {
+        const t = Math.min(1, (timeMs - anim.ballArc.start) / 500);
+        const bx = Math.round(30 + (44 - 30) * t);
+        const by = Math.round(148 + (94 - 148) * t - Math.sin(t * Math.PI) * 28);
+        const pb = Sprites.getPokemonCanvas('pokeball', 2);
+        bCtx.drawImage(pb, bx, by);
+      }
+
+      // Player Pokémon (hidden until its intro ball lands). The fainting
+      // sprite stays visible while it sinks (its HP is already 0 by then).
+      const playerFainting =
+        anim.faint &&
+        anim.faint.side === 'player' &&
+        anim.faint.mon === battleState.playerActive &&
+        timeMs < anim.faint.start + 600;
+      if (battleState.playerActive && (battleState.playerActive.hp > 0 || playerFainting)) {
+        const hidden = anim.playerHiddenUntil && timeMs < anim.playerHiddenUntil;
+        if (!hidden) {
+          const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
+          if (!flashHide) {
+            const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 2);
+            const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 12 : 0;
+            const ft = faintTransform('player');
+            bCtx.fillStyle = Col.shadowStrong;
+            bCtx.beginPath();
+            bCtx.ellipse(Math.round(58 + lungeX), 100, 24, 6, 0, 0, Math.PI * 2);
+            bCtx.fill();
+            bCtx.save();
+            if (ft) bCtx.globalAlpha = ft.alpha;
+            bCtx.translate(Math.round(90 + lungeX), Math.round(38 - bob * 0.7 + (ft ? ft.sink : 0)));
+            bCtx.scale(-1, 1);
+            bCtx.drawImage(pSprite, 0, 0);
+            bCtx.restore();
+          }
         }
       }
+
+      // White flash (battle intro / capture flash).
+      if (anim.flashUntil && timeMs < anim.flashUntil) {
+        const t = 1 - (anim.flashUntil - timeMs) / 220;
+        bCtx.fillStyle = `rgba(255,255,255,${(1 - t).toFixed(2)})`;
+        bCtx.fillRect(0, 0, w, h);
+      }
+
+      if (anim.shakeUntil && timeMs < anim.shakeUntil) bCtx.restore();
     }
 
     return Object.freeze({ renderOverworld, renderBattle });

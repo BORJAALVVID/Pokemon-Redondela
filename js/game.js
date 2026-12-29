@@ -22,6 +22,10 @@
       moveFrom: null,
       moveTo: null,
       moveStartMs: 0,
+      moveDurationMs: Tokens.timing.stepDurationMs,
+      stepFrame: 0,
+      bump: null,
+      grassRustle: null,
       stepsSinceEncounter: 0,
       party: [],
       pcBox: [],
@@ -34,6 +38,12 @@
     };
 
     const heldDirs = [];
+    let bHeld = false;
+    let lastTurnMs = 0;
+    let lastBumpMs = 0;
+    let talkLock = false;
+    // Wandering NPCs (abuelo, roscon): { from, to, startMs, durationMs, nextMoveAt, stepFrame }
+    const npcMove = new Map();
     let dialogueQueue = [];
     let dialogueActive = false;
     let dialogueOnDone = null;
@@ -179,6 +189,11 @@
 
     function advanceDialogue() {
       if (!dialogueActive || dialogueHasChoices) return;
+      // First tap completes the typewriter text (FireRed); the next advances.
+      if (ui.isTyping()) {
+        ui.completeTyping();
+        return;
+      }
       Audio.sfx.blip();
       showNextDialogueLine();
     }
@@ -201,7 +216,18 @@
     function interactWithNpc(npc) {
       const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
       npc.dir = opposite[state.playerPos.dir] || 'down';
+      // "!" reaction first, then the dialogue (FireRed). Movement is locked meanwhile.
+      npc.exclaimUntil = global.performance.now() + 650;
+      Audio.sfx.exclaim();
+      if (talkLock) return;
+      talkLock = true;
+      global.setTimeout(() => {
+        talkLock = false;
+        interactWithNpcNow(npc);
+      }, 420);
+    }
 
+    function interactWithNpcNow(npc) {
       if (npc.role === 'healer') {
         healAtPokeCenter();
         return;
@@ -301,17 +327,28 @@
     }
 
     function tryStartStep(dir, nowMs) {
-      if (state.mode !== 'overworld' || state.isMoving || dialogueActive || ui.isModalOpen()) return;
+      if (state.mode !== 'overworld' || state.isMoving || dialogueActive || ui.isModalOpen() || talkLock) return;
       state.playerPos.dir = dir;
       const vec = World.DIR_VECTORS[dir];
       const nx = state.playerPos.x + vec.dx;
       const ny = state.playerPos.y + vec.dy;
-      if (!World.isWalkable(nx, ny)) return;
+      if (!World.isWalkable(nx, ny)) {
+        // Bump: sound + tiny recoil (FireRed). Throttled while held.
+        if (nowMs - lastBumpMs > 260) {
+          lastBumpMs = nowMs;
+          Audio.sfx.bump();
+          state.bump = { dir, start: nowMs, until: nowMs + 120 };
+        }
+        return;
+      }
 
       state.isMoving = true;
       state.moveFrom = { x: state.playerPos.x, y: state.playerPos.y };
       state.moveTo = { x: nx, y: ny };
       state.moveStartMs = nowMs;
+      // Running (B held) is twice as fast, like FireRed's Running Shoes.
+      state.moveDurationMs = bHeld ? Tokens.timing.runDurationMs : Tokens.timing.stepDurationMs;
+      state.stepFrame = 1;
     }
 
     function finishStep() {
@@ -320,11 +357,15 @@
       state.visualPos.x = state.playerPos.x;
       state.visualPos.y = state.playerPos.y;
       state.isMoving = false;
+      state.stepFrame = 0;
       state.stepsSinceEncounter += 1;
+      Audio.sfx.step();
 
       if (World.isTallGrass(state.playerPos.x, state.playerPos.y)) {
+        // The grass rustles as the player steps into it (FireRed).
+        state.grassRustle = { x: state.playerPos.x, y: state.playerPos.y, until: global.performance.now() + 220 };
         const ready = state.stepsSinceEncounter >= Tokens.timing.encounterCooldownSteps;
-        if (ready && Math.random() < 0.19) {
+        if (ready && Math.random() < 0.10) {
           state.stepsSinceEncounter = 0;
           heldDirs.length = 0;
           startWildBattle();
@@ -340,8 +381,22 @@
           battleWaitResolve = null;
           resolve();
         };
-        battleWaitResolve = finish;
-        global.setTimeout(finish, ms || 1050);
+        // First tap completes the typewriter text (FireRed); the next advances.
+        battleWaitResolve = () => {
+          if (ui.isTyping()) {
+            ui.completeTyping();
+            return;
+          }
+          finish();
+        };
+        global.setTimeout(() => {
+          if (ui.isTyping()) {
+            ui.completeTyping();
+            global.setTimeout(finish, 320);
+          } else {
+            finish();
+          }
+        }, ms || 1050);
       });
     }
 
@@ -354,11 +409,69 @@
       return list.findIndex((p) => p.hp > 0);
     }
 
+    const WANDERERS = new Set(['abuelo', 'roscon']);
+    function updateNpcWander(nowMs) {
+      for (const npc of World.NPCS) {
+        if (!WANDERERS.has(npc.id)) continue;
+        let mv = npcMove.get(npc.id);
+        if (!mv) {
+          mv = { from: null, to: null, startMs: 0, nextMoveAt: nowMs + 1500 + Math.random() * 3500, stepFrame: 0 };
+          npcMove.set(npc.id, mv);
+          npc.vx = npc.x;
+          npc.vy = npc.y;
+          npc.stepFrame = 0;
+        }
+        if (mv.to) {
+          const t = Math.min(1, (nowMs - mv.startMs) / Tokens.timing.stepDurationMs);
+          npc.vx = mv.from.x + (mv.to.x - mv.from.x) * t;
+          npc.vy = mv.from.y + (mv.to.y - mv.from.y) * t;
+          npc.stepFrame = t < 0.5 ? 1 : 2;
+          if (t >= 1) {
+            npc.x = mv.to.x;
+            npc.y = mv.to.y;
+            npc.vx = npc.x;
+            npc.vy = npc.y;
+            npc.stepFrame = 0;
+            mv.to = null;
+            mv.nextMoveAt = nowMs + 2000 + Math.random() * 4000;
+          }
+          continue;
+        }
+        if (nowMs >= mv.nextMoveAt && !dialogueActive && !talkLock) {
+          const dirs = ['up', 'down', 'left', 'right'];
+          const dir = dirs[Math.floor(Math.random() * dirs.length)];
+          const vec = World.DIR_VECTORS[dir];
+          const nx = npc.x + vec.dx;
+          const ny = npc.y + vec.dy;
+          npc.dir = dir;
+          if (World.isWalkable(nx, ny) && !(state.playerPos.x === nx && state.playerPos.y === ny)) {
+            mv.from = { x: npc.x, y: npc.y };
+            mv.to = { x: nx, y: ny };
+            mv.startMs = nowMs;
+          } else {
+            mv.nextMoveAt = nowMs + 1500 + Math.random() * 3000;
+          }
+        }
+      }
+    }
+
+    function flashScreen() {
+      const el = ui.els.screenFlash;
+      if (!el) return;
+      el.style.opacity = '1';
+      global.setTimeout(() => { el.style.opacity = '0'; }, 130);
+    }
+
     function startWildBattle() {
       const firstIdx = findFirstHealthyIndex(state.party);
       if (firstIdx < 0) return;
       const wild = Data.rollWildEncounter();
-      beginBattle({ isTrainer: false, trainerTitle: '', enemyParty: [wild], playerIdx: firstIdx });
+      // Encounter flash + jingle, then the battle (FireRed).
+      Audio.sfx.encounter();
+      flashScreen();
+      global.setTimeout(() => {
+        beginBattle({ isTrainer: false, trainerTitle: '', enemyParty: [wild], playerIdx: firstIdx });
+      }, 380);
     }
 
     function startRivalBattle() {
@@ -368,11 +481,15 @@
         return;
       }
       const rivalTeam = Data.buildRivalTeam(state.starterId || 'bulbasaur', state.rivalWins);
-      beginBattle({ isTrainer: true, trainerTitle: 'Rival Breogán', enemyParty: rivalTeam, playerIdx: firstIdx });
+      // Encounter flash + jingle, then the battle (FireRed).
+      Audio.sfx.encounter();
+      flashScreen();
+      global.setTimeout(() => {
+        beginBattle({ isTrainer: true, trainerTitle: 'Rival Breogán', enemyParty: rivalTeam, playerIdx: firstIdx });
+      }, 380);
     }
 
     async function beginBattle(cfg) {
-      Audio.sfx.encounter();
       battleBusy = true;
       battle = {
         isTrainer: cfg.isTrainer,
@@ -391,6 +508,12 @@
       ui.showScreen('battle');
       ui.renderBattleHud(battle);
 
+      // Battle intro (FireRed): the enemy slides in from the right while the
+      // screen flashes, then the player's Poké Ball arcs in and opens.
+      const introNow = global.performance.now();
+      battle.anim.introEnemyUntil = introNow + 450;
+      battle.anim.flashUntil = introNow + 220;
+
       if (battle.isTrainer) {
         await sayBattle(`¡${battle.trainerTitle} te desafía! Sacó a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level}).`, 1350);
       } else {
@@ -398,6 +521,12 @@
         await sayBattle(`¡Un ${battle.enemyActive.name} salvaje (Nv.${battle.enemyActive.level}) apareció!${rareNote}`, 1250);
       }
 
+      const ballStart = global.performance.now();
+      battle.anim.ballArc = { start: ballStart, until: ballStart + 500 };
+      battle.anim.playerHiddenUntil = ballStart + 500;
+      battle.anim.flashUntil = ballStart + 720;
+      Audio.sfx.pokeball();
+      await waitBattleTap(620);
       await sayBattle(`¡Adelante, ${battle.playerActive.name}!`, 900);
       showBattleRootMenu();
     }
@@ -421,8 +550,11 @@
             battle.anim.enemyLungeUntil = now + 220;
             battle.anim.playerHitUntil = now + 420;
           }
-          if (ev.typeMult >= 2) Audio.sfx.superHit();
-          else Audio.sfx.hit();
+          if (ev.typeMult >= 2) {
+            Audio.sfx.superHit();
+            // Super-effective hits shake the whole screen (FireRed).
+            battle.anim.shakeUntil = now + 140;
+          } else Audio.sfx.hit();
           ui.renderBattleHud(battle);
           await waitBattleTap(460);
         } else if (ev.type === 'heal' || ev.type === 'status') {
@@ -433,6 +565,9 @@
 
     async function handleEnemyFainted() {
       const defeated = battle.enemyActive;
+      // Faint: the Pokémon sinks and fades with a descending cry (FireRed).
+      battle.anim.faint = { side: 'enemy', start: global.performance.now(), mon: defeated };
+      Audio.sfx.faint();
       await sayBattle(`¡${defeated.name} enemigo se debilitó!`, 1050);
 
       const expGain = BattleEngine.calculateExpGain(defeated, battle.isTrainer);
@@ -481,6 +616,9 @@
     }
 
     async function handlePlayerFainted() {
+      // Faint: the Pokémon sinks and fades with a descending cry (FireRed).
+      battle.anim.faint = { side: 'player', start: global.performance.now(), mon: battle.playerActive };
+      Audio.sfx.faint();
       await sayBattle(`¡${battle.playerActive.name} se debilitó!`, 1100);
       const nextHealthy = findFirstHealthyIndex(state.party);
       if (nextHealthy < 0) {
@@ -574,7 +712,7 @@
         battleBusy = true;
         state.bag.pokeballs -= 1;
         Audio.sfx.pokeball();
-        battle.anim.pokeball = { x: 222, y: 42, shaking: true };
+        battle.anim.pokeball = { x: 164, y: 28, shaking: true };
         await sayBattle(`¡${state.trainer.name} lanzó una Poké Ball!`, 950);
 
         const result = BattleEngine.rollCatchAttempt(battle.enemyActive);
@@ -651,6 +789,7 @@
       battle = null;
       battleBusy = false;
       state.mode = 'overworld';
+      ui.stopBattleHudAnim();
       ui.showScreen('overworld');
       ui.updateOverworldHud(state);
       autoSave(true);
@@ -810,6 +949,11 @@
 
     global.document.getElementById('btn-a').addEventListener('click', triggerA);
     global.document.getElementById('btn-b').addEventListener('click', triggerB);
+    // Holding B makes the player run (FireRed's Running Shoes).
+    global.document.getElementById('btn-b').addEventListener('pointerdown', () => { bHeld = true; });
+    global.document.getElementById('btn-b').addEventListener('pointerup', () => { bHeld = false; });
+    global.document.getElementById('btn-b').addEventListener('pointercancel', () => { bHeld = false; });
+    global.document.getElementById('btn-b').addEventListener('pointerleave', () => { bHeld = false; });
 
     const keyToDir = {
       ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -824,7 +968,7 @@
         return;
       }
       if (e.code === 'Escape' || e.code === 'KeyX' || e.code === 'Backspace') {
-        e.preventDefault(); triggerB(); return;
+        e.preventDefault(); bHeld = true; triggerB(); return;
       }
       if (e.code === 'KeyM') { e.preventDefault(); toggleMenu(); }
     });
@@ -832,18 +976,32 @@
     global.addEventListener('keyup', (e) => {
       const dir = keyToDir[e.code];
       if (dir) releaseDir(dir);
+      if (e.code === 'Escape' || e.code === 'KeyX' || e.code === 'Backspace') bHeld = false;
     });
-    global.addEventListener('blur', () => { heldDirs.length = 0; });
+    global.addEventListener('blur', () => { heldDirs.length = 0; bHeld = false; });
 
     function frame(nowMs) {
       if (state.mode === 'overworld') {
         if (state.isMoving) {
-          const t = Math.min(1, (nowMs - state.moveStartMs) / Tokens.timing.stepDurationMs);
+          const t = Math.min(1, (nowMs - state.moveStartMs) / state.moveDurationMs);
           state.visualPos.x = state.moveFrom.x + (state.moveTo.x - state.moveFrom.x) * t;
           state.visualPos.y = state.moveFrom.y + (state.moveTo.y - state.moveFrom.y) * t;
+          // Walk cycle tied to the step (FireRed): frame 1 in the first half,
+          // frame 2 in the second half, frame 0 when standing still.
+          state.stepFrame = t < 0.5 ? 1 : 2;
           if (t >= 1) finishStep();
         }
-        if (!state.isMoving && heldDirs.length > 0) tryStartStep(heldDirs[0], nowMs);
+        if (!state.isMoving && heldDirs.length > 0) {
+          const dir = heldDirs[0];
+          if (dir !== state.playerPos.dir) {
+            // First press only turns the player (FireRed); keep holding to walk.
+            state.playerPos.dir = dir;
+            lastTurnMs = nowMs;
+          } else if (nowMs - lastTurnMs >= Tokens.timing.turnDelayMs) {
+            tryStartStep(dir, nowMs);
+          }
+        }
+        updateNpcWander(nowMs);
         renderer.renderOverworld(state, nowMs);
       } else if (state.mode === 'battle' && battle) {
         renderer.renderBattle(battle, nowMs);

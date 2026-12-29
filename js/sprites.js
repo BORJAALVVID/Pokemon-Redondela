@@ -1039,6 +1039,54 @@
     return c;
   }
 
+  /**
+   * Downsamples a 32×32 character canvas to native 16×16 pixel art.
+   * Why: drawing 32×32 art at 16×16 with smoothing ON turned the characters
+   * into blurry blobs on the map (iteration 3 looked WORSE). FireRed sprites
+   * are native 16×16 with hard pixels. Rule per 2×2 block: a colour that
+   * fills 3+ pixels wins; otherwise the darkest pixel wins (keeps outlines
+   * and eyes). No smoothing anywhere in the chain.
+   */
+  function downsampleTo16(srcCanvas) {
+    const srcCtx = srcCanvas.getContext('2d');
+    const img = srcCtx.getImageData(0, 0, 32, 32);
+    const d = img.data;
+    const out = makeCanvas(16, 16);
+    const octx = out.getContext('2d');
+    function lum(r, g, b) { return 0.299 * r + 0.587 * g + 0.114 * b; }
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const pxs = [];
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const i = (((y * 2 + dy) * 32) + (x * 2 + dx)) * 4;
+            if (d[i + 3] > 128) pxs.push([d[i], d[i + 1], d[i + 2]]);
+          }
+        }
+        if (!pxs.length) continue;
+        const counts = new Map();
+        for (const p of pxs) {
+          const k = p.join(',');
+          counts.set(k, (counts.get(k) || 0) + 1);
+        }
+        let best = null;
+        let bestN = 0;
+        for (const [k, n] of counts) {
+          if (n > bestN) { bestN = n; best = k; }
+        }
+        let chosen;
+        if (bestN >= 3) {
+          chosen = best.split(',').map(Number);
+        } else {
+          chosen = pxs.reduce((a, b) => (lum(a[0], a[1], a[2]) <= lum(b[0], b[1], b[2]) ? a : b));
+        }
+        octx.fillStyle = 'rgb(' + chosen[0] + ',' + chosen[1] + ',' + chosen[2] + ')';
+        octx.fillRect(x, y, 1, 1);
+      }
+    }
+    return out;
+  }
+
   const canvasCache = new Map();
   const urlCache = new Map();
 
@@ -1060,9 +1108,11 @@
   }
 
   function getCharacterCanvas(role, dir, stepFrame) {
-    const key = `ch_${role}_${dir || 'down'}_${stepFrame || 0}`;
+    // Map sprites are native 16×16 pixel art (see downsampleTo16).
+    const key = `ch16_${role}_${dir || 'down'}_${stepFrame || 0}`;
     if (!canvasCache.has(key)) {
-      canvasCache.set(key, renderCharacter(role, dir || 'down', stepFrame || 0));
+      const big = renderCharacter(role, dir || 'down', stepFrame || 0);
+      canvasCache.set(key, downsampleTo16(big));
     }
     return canvasCache.get(key);
   }
@@ -1070,7 +1120,8 @@
   function getCharacterDataUrl(role) {
     const key = `ch_url_${role}`;
     if (!urlCache.has(key)) {
-      const base = getCharacterCanvas(role, 'down', 0);
+      // Selection screens show the detailed 32×32 art, scaled up crisp.
+      const base = renderCharacter(role, 'down', 0);
       const scaled = makeCanvas(64, 64);
       const ctx = scaled.getContext('2d');
       ctx.imageSmoothingEnabled = false;

@@ -51,11 +51,42 @@
       });
     }
 
+    // Descending (or ascending) frequency sweep, e.g. a fainting cry.
+    function playSweep(fromFreq, toFreq, duration, type, volume) {
+      const audio = ensureContext();
+      if (!audio) return;
+      const start = audio.currentTime;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type || 'sawtooth';
+      osc.frequency.setValueAtTime(fromFreq, start);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, toFreq), start + duration);
+      gain.gain.setValueAtTime(volume || 0.08, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    }
+
+    let stepHigh = false; // alternates the footstep pitch (left/right foot)
+
     const sfx = {
       blip() { playTone(740, 0.045, 'square', 0.045, 0); },
       confirm() { playSequence([[660, 0.06], [880, 0.08]], 'square', 0.05); },
       cancel() { playSequence([[440, 0.06], [310, 0.08]], 'triangle', 0.06); },
       bump() { playTone(140, 0.06, 'sawtooth', 0.04, 0); },
+      // Soft alternating footstep ticks, one per step (FireRed has a step sound).
+      step() {
+        stepHigh = !stepHigh;
+        playTone(stepHigh ? 190 : 150, 0.03, 'triangle', 0.035, 0);
+      },
+      // The two-note "ding" when an NPC turns to talk (FireRed's "!").
+      exclaim() { playSequence([[880, 0.07], [1318, 0.1]], 'square', 0.07); },
+      // Descending cry while a Pokémon faints (FireRed).
+      faint() { playSweep(620, 70, 0.6, 'sawtooth', 0.08); },
+      // Short click while the HP numbers drain (FireRed).
+      hpTick() { playTone(1250, 0.015, 'square', 0.025, 0); },
       encounter() {
         playSequence([[523, 0.07], [659, 0.07], [784, 0.07], [1046, 0.14], [784, 0.07], [1046, 0.16]], 'square', 0.06);
       },

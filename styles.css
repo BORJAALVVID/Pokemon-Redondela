@@ -39,7 +39,8 @@
   --radius-md: 10px;
   --radius-lg: 18px;
   --font-ui: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
-  --font-pixel: "Courier New", "Lucida Console", monospace;
+  --font-pixel: "VT323", "Courier New", "Lucida Console", monospace;
+  --font-logo: "Press Start 2P", "VT323", monospace;
 }
 
 body.theme-blue {
@@ -81,6 +82,13 @@ body { display: flex; align-items: center; justify-content: center; }
   gap: var(--space-sm);
 }
 
+/* On phones the shell fills the whole viewport exactly (no dark gap above,
+   no white gap below) and the controls deck absorbs any slack. */
+@media (max-width: 559px) {
+  .console-shell { height: 100dvh; max-height: 100dvh; }
+  .controls-deck { flex: 1 1 auto; align-content: center; }
+}
+
 @media (min-width: 560px) {
   .console-shell { max-height: min(96dvh, 780px); border-radius: 26px; border: 3px solid var(--color-shell-dark); }
 }
@@ -115,13 +123,16 @@ body { display: flex; align-items: center; justify-content: center; }
 
 .toast { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); background: rgba(20,28,36,0.92); color: #fff; padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; border: 1.5px solid var(--color-hp-high); z-index: 30; pointer-events: none; white-space: nowrap; }
 
+/* Full-screen white flash for wild encounters (FireRed). JS sets opacity. */
+.screen-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 50; transition: opacity 0.12s ease; }
+
 .overlay-screen { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; }
 
 .title-screen { background: linear-gradient(180deg, #b82418 0%, #e04c24 38%, #f8a438 68%, #2c4a34 69%, #1f3626 100%); color: var(--color-text-light); justify-content: space-between; }
 .title-sky { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--space-md); gap: 10px; }
 .viaduct-silhouette { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: radial-gradient(circle at 22px 46px, transparent 15px, #252b34 16px) 0 0 / 44px 46px repeat-x; opacity: 0.55; pointer-events: none; }
 .title-logo-wrap { position: relative; z-index: 2; text-align: center; }
-.title-pokemon { font-size: clamp(1.7rem, 7vw, 2.3rem); font-weight: 900; letter-spacing: 0.08em; color: #ffde38; text-shadow: 0 3px 0 #1f4c9a, 2px 2px 0 #1f4c9a, -2px -2px 0 #1f4c9a, 0 6px 14px rgba(0,0,0,0.45); }
+.title-pokemon { font-family: var(--font-logo); font-size: clamp(0.85rem, 4vw, 1.15rem); font-weight: 900; letter-spacing: 0.08em; color: #ffde38; text-shadow: 0 3px 0 #1f4c9a, 2px 2px 0 #1f4c9a, -2px -2px 0 #1f4c9a, 0 6px 14px rgba(0,0,0,0.45); }
 .title-sub-banner { display: inline-block; margin-top: 4px; padding: 3px 16px; background: #c8241c; border: 2px solid #ffe478; border-radius: 6px; font-size: clamp(1rem, 4.5vw, 1.35rem); font-weight: 900; letter-spacing: 0.14em; box-shadow: 0 3px 0 #6e120e; }
 .title-version { margin-top: 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; color: #fff6d0; text-shadow: 0 1px 3px rgba(0,0,0,0.65); }
 .title-mascot-row { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 54px; }
@@ -180,24 +191,35 @@ body { display: flex; align-items: center; justify-content: center; }
 .type-veneno { background: var(--type-veneno); }
 
 .battle-screen { background: #182028; overflow: hidden; }
-.battle-arena { position: relative; flex: 1 1 auto; min-height: 0; background: linear-gradient(180deg, #58b0f8 0%, #a8e0ff 55%, #68c048 56%, #489030 100%); overflow: hidden; }
-#battle-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; }
+/* The arena fills the whole 3:2 screen; the panel is an overlay at the
+   bottom (like FireRed), never a flex row that steals arena height. */
+.battle-arena { position: absolute; inset: 0; background: linear-gradient(180deg, #58b0f8 0%, #a8e0ff 55%, #68c048 56%, #489030 100%); overflow: hidden; }
+#battle-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; object-fit: fill; }
 
+/* HUDs are positioned in % of the 3:2 screen (not px of a shrinking arena),
+   so they can never drift over the sprites: the enemy box lives top-left
+   (the enemy sprite is top-right) and the player box bottom-right above
+   the panel (the player sprite is bottom-left). */
 .battle-hud {
   position: absolute;
-  width: 54%;
-  max-width: 204px;
+  width: 44%;
   background: linear-gradient(180deg, #fffdf0 0%, #f4efd4 100%);
   border: 2.5px solid #283038;
   border-radius: 10px 2px 10px 2px;
   padding: 5px 8px 6px;
   box-shadow: inset 0 0 0 2px #d8d0b0, 3px 3px 0 rgba(16, 24, 32, 0.36);
 }
-.enemy-hud { top: 8px; left: 8px; }
-.player-hud { bottom: 8px; right: 8px; border-color: #202830; }
+.enemy-hud { top: 3.5%; left: 3.5%; }
+.player-hud { bottom: 35%; right: 3.5%; border-color: #202830; }
 .hud-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.poke-name { font-weight: 900; font-size: 0.75rem; letter-spacing: 0.03em; color: #20242c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.poke-lv { font-family: var(--font-pixel); font-weight: 800; font-size: 0.7rem; color: #384450; flex-shrink: 0; }
+/* Moves grid inside the 33% panel: compact buttons, type badge hidden so
+   the 2×2 grid fits like FireRed's move list. */
+.battle-panel .move-btn { padding: 3px 6px; }
+.battle-panel .move-btn > div:last-child { display: none; }
+.battle-panel .move-meta-bar { font-size: 0.62rem; }
+
+.poke-name { font-family: var(--font-pixel); font-weight: 900; font-size: 1rem; letter-spacing: 0.03em; color: #20242c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poke-lv { font-family: var(--font-pixel); font-weight: 800; font-size: 0.9rem; color: #384450; flex-shrink: 0; }
 .hp-bar-wrap, .exp-bar-wrap { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
 .hp-label {
   font-size: 0.58rem;
@@ -242,13 +264,18 @@ body { display: flex; align-items: center; justify-content: center; }
   transition: width 0.4s ease;
 }
 .hud-hp-num-row, .hud-subrow { margin-top: 2px; display: flex; justify-content: space-between; align-items: center; min-height: 13px; }
-.hp-numbers { font-family: var(--font-pixel); font-size: 0.7rem; font-weight: 900; color: #20262e; margin-left: auto; }
+.hp-numbers { font-family: var(--font-pixel); font-size: 0.9rem; font-weight: 900; color: #20262e; margin-left: auto; }
 .status-tag { font-size: 0.58rem; font-weight: 900; padding: 1px 4px; border-radius: 3px; background: var(--color-status-par); color: #202020; border: 1px solid #785808; }
 .trainer-balls { font-size: 0.68rem; letter-spacing: 2px; margin-left: auto; }
 
+/* Battle panel: an absolute overlay covering the bottom 33% of the 3:2
+   screen (FireRed's message box + command menu), so the arena above it
+   always keeps its full height and the HUDs never move. */
 .battle-panel {
-  flex: 0 0 auto;
-  min-height: 92px;
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 33%;
+  z-index: 6;
   background: linear-gradient(180deg, #283440 0%, #1c242c 100%);
   border-top: 3px solid #101418;
   padding: 5px;
@@ -264,13 +291,15 @@ body { display: flex; align-items: center; justify-content: center; }
   box-shadow: inset 0 0 0 2px #58a8c0, 0 2px 0 rgba(0, 0, 0, 0.45);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
-  font-size: 0.79rem;
-  line-height: 1.38;
+  font-family: var(--font-pixel);
+  font-size: 1.08rem;
+  line-height: 1.25;
   font-weight: 700;
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
   cursor: pointer;
 }
 .battle-msg-box p { margin: 0; }
+/* FireRed command menu: white box, black text, red ▶ cursor on hover. */
 .battle-menu {
   flex: 0 0 48%;
   display: grid;
@@ -283,22 +312,22 @@ body { display: flex; align-items: center; justify-content: center; }
   padding: 5px;
 }
 .b-btn {
-  border: 2px solid rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(0, 0, 0, 0.3);
   border-radius: 5px;
   font-weight: 900;
   font-size: 0.72rem;
   letter-spacing: 0.03em;
-  color: #fff;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 0 rgba(0, 0, 0, 0.25);
+  color: #20242c;
+  background: #fff;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
   cursor: pointer;
   padding: 6px 4px;
+  text-align: left;
+  padding-left: 8px;
 }
+.b-btn:hover, .b-btn:focus-visible { background: #f4f0dc; }
+.b-btn:hover::before, .b-btn:focus-visible::before { content: "▶ "; color: #d83828; }
 .b-btn:active { transform: translateY(1px); box-shadow: none; }
-.b-fight { background: linear-gradient(180deg, #f05848 0%, #c83024 100%); }
-.b-bag { background: linear-gradient(180deg, #e8aa30 0%, #b87814 100%); }
-.b-party { background: linear-gradient(180deg, #48b858 0%, #288438 100%); }
-.b-run { background: linear-gradient(180deg, #4890e0 0%, #2860a8 100%); }
 
 .battle-moves {
   width: 100%;
@@ -319,7 +348,7 @@ body { display: flex; align-items: center; justify-content: center; }
 .move-btn-pp { font-family: var(--font-pixel); font-size: 0.64rem; color: var(--color-text-muted); }
 .move-meta-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.67rem; color: var(--color-text-muted); gap: 6px; }
 
-.battle-subpanel { width: 100%; background: var(--color-panel-bg); border: 3px solid var(--color-panel-border); border-radius: var(--radius-sm); padding: 6px; display: flex; flex-direction: column; gap: 5px; max-height: 120px; }
+.battle-subpanel { width: 100%; background: var(--color-panel-bg); border: 3px solid var(--color-panel-border); border-radius: var(--radius-sm); padding: 6px; display: flex; flex-direction: column; gap: 5px; max-height: 100%; overflow-y: auto; }
 .subpanel-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
 .list-item-btn { width: 100%; border: 1.5px solid #b4c0cc; border-radius: 5px; background: #fff; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 700; cursor: pointer; color: var(--color-text-dark); gap: 8px; }
 .list-item-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -327,7 +356,7 @@ body { display: flex; align-items: center; justify-content: center; }
 
 .dialogue-box { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 15; background: var(--color-panel-bg); border: 3px solid var(--color-panel-border); box-shadow: inset 0 0 0 2px #d0d8e0, 0 4px 14px rgba(0,0,0,0.4); border-radius: var(--radius-md); padding: 10px 14px 12px; cursor: pointer; }
 .dialogue-speaker { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 4px; background: var(--color-trainer-primary); color: #fff; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; }
-.dialogue-text { margin: 0; font-size: 0.8rem; line-height: 1.38; font-weight: 700; min-height: 2.6em; padding-right: 16px; }
+.dialogue-text { margin: 0; font-family: var(--font-pixel); font-size: 1.05rem; line-height: 1.25; font-weight: 700; min-height: 2.6em; padding-right: 16px; }
 .dialogue-choices { margin-top: 8px; display: flex; gap: 8px; justify-content: flex-end; }
 .advance-arrow { position: absolute; right: 10px; bottom: 7px; color: var(--color-panel-accent); font-size: 0.72rem; animation: pulseArrow 0.8s infinite; }
 @keyframes pulseArrow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }

@@ -12,21 +12,26 @@
       width: 240,
       height: 160,
       tileSize: 16,
-      battleWidth: 320,
-      battleHeight: 156,
+      // Una única resolución 240×160 para mundo Y combate (como la GBA).
+      // Antes el combate era 320×156 y no encajaba en la pantalla 3:2.
+      battleWidth: 240,
+      battleHeight: 160,
     }),
     timing: Object.freeze({
-      stepDurationMs: 165,
+      // FireRed: caminar 16 fotogramas/baldosa (~267 ms), correr 8 (~133 ms).
+      stepDurationMs: 250,
+      runDurationMs: 125,
+      turnDelayMs: 140,
       toastDurationMs: 2200,
       encounterCooldownSteps: 2,
     }),
     colors: Object.freeze({
-      // Ground & Meadow Grass (saturated GBA greens)
-      grassLight: '#78d050',
-      grassMid: '#60c040',
+      // Ground & Meadow Grass (saturated GBA greens, lightened toward FireRed)
+      grassLight: '#88d858',
+      grassMid: '#6cc848',
       grassDark: '#389028',
       grassTuft: '#48a838',
-      grassHighlight: '#98e868',
+      grassHighlight: '#a8f078',
 
       // Tall Grass
       tallGrassBase: '#308828',

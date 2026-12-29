@@ -48,9 +48,12 @@
       id: 'enfermera',
       name: 'Enfermera Joy',
       sprite: 'nurse',
-      x: 5,
+      // Antes estaba en (5,6), justo delante de la puerta (5,5): la puerta era
+      // inalcanzable porque la baldosa (5,6) la ocupaba ella. Ahora está a un
+      // lado del camino y se puede hablar con la puerta desde (5,6).
+      x: 4,
       y: 6,
-      dir: 'down',
+      dir: 'right',
       role: 'healer',
     },
     {
