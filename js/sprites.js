@@ -1117,6 +1117,17 @@
     return canvasCache.get(key);
   }
 
+  function getCharacterCanvasBig(role, dir, stepFrame) {
+    // Full 32×32 character art, drawn BIG on the map (24×24, 1.5 tiles):
+    // the 16×16 downsample lost the faces, so the map now uses the
+    // detailed art directly instead of the downsampled version.
+    const key = `ch32_${role}_${dir || 'down'}_${stepFrame || 0}`;
+    if (!canvasCache.has(key)) {
+      canvasCache.set(key, renderCharacter(role, dir || 'down', stepFrame || 0));
+    }
+    return canvasCache.get(key);
+  }
+
   function getCharacterDataUrl(role) {
     const key = `ch_url_${role}`;
     if (!urlCache.has(key)) {
@@ -1135,6 +1146,7 @@
     getPokemonCanvas,
     getPokemonDataUrl,
     getCharacterCanvas,
+    getCharacterCanvasBig,
     getCharacterDataUrl,
   });
 })(window);

@@ -16,6 +16,17 @@
     wCtx.imageSmoothingEnabled = false;
     bCtx.imageSmoothingEnabled = false;
 
+    // Offscreen world buffer: the overworld is rendered at native 240×160
+    // and then a 192×128 crop around the player is upscaled to 240×160
+    // (nearest neighbour, crisp). That is the 1.25× camera zoom: fewer
+    // tiles on screen (12×8), tiles and characters 25% bigger, so the
+    // world reads like the dense reference instead of a tiny diorama.
+    const offCanvas = global.document.createElement('canvas');
+    offCanvas.width = C.width;
+    offCanvas.height = C.height;
+    const oCtx = offCanvas.getContext('2d');
+    oCtx.imageSmoothingEnabled = false;
+
     function hash2d(x, y) {
       let n = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
       n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -94,6 +105,36 @@
       if ((h % 11) === 0) {
         ctx.fillStyle = '#ffb8d8';
         ctx.fillRect(px + ((h >> 5) % 12) + 2, py + ((h >> 8) % 12) + 2, 1, 1);
+      }
+
+      // Clover patch: two dark-green leaves with a lighter heart (reference
+      // grass is never a flat colour — every tile carries small life).
+      if ((h % 9) === 0) {
+        const cx = px + ((h >> 10) % 10) + 2;
+        const cy = py + ((h >> 16) % 10) + 2;
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(cx, cy, 2, 2);
+        ctx.fillRect(cx + 2, cy + 1, 2, 2);
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(cx + 1, cy + 1, 1, 1);
+      }
+
+      // Tiny red / pink / yellow wildflower dots scattered in the meadow
+      if ((h % 17) === 0) {
+        ctx.fillStyle = '#ff5a6e';
+        ctx.fillRect(px + ((h >> 4) % 12) + 2, py + ((h >> 9) % 12) + 2, 1, 1);
+        ctx.fillStyle = '#ffe838';
+        ctx.fillRect(px + ((h >> 4) % 12) + 3, py + ((h >> 9) % 12) + 2, 1, 1);
+      }
+      if ((h % 19) === 0) {
+        ctx.fillStyle = '#ff8ac0';
+        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 13) % 11) + 2, 1, 1);
+      }
+
+      // A couple of pale pebbles half-buried in the grass
+      if ((h % 23) === 0) {
+        ctx.fillStyle = '#c8c8b0';
+        ctx.fillRect(px + ((h >> 3) % 12) + 2, py + ((h >> 15) % 11) + 3, 2, 1);
       }
     }
 
@@ -622,22 +663,25 @@
       }
     }
 
-    function drawRoof(ctx, px, py, tx, ty) {
+    // House roofs, parameterised by palette so the PokéCenter (red), the
+    // orange-roof house and the purple-roof house share one harmonious
+    // drawing style. roofChar is the tile letter of this roof ('R'/'A'/'M').
+    function drawRoof(ctx, px, py, tx, ty, roofChar, pal) {
       const s = C.tileSize;
-      const hasN = World.getTile(tx, ty - 1) === 'R';
-      const hasS = World.getTile(tx, ty + 1) === 'R';
+      const hasN = World.getTile(tx, ty - 1) === roofChar;
+      const hasS = World.getTile(tx, ty + 1) === roofChar;
 
-      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillStyle = pal.base;
       ctx.fillRect(px, py, s, s);
 
       // Alternating curved tile shingle rows
       for (let ry = 0; ry < s; ry += 4) {
         const offset = (ry / 4) % 2 === 0 ? 0 : 4;
-        ctx.fillStyle = Col.pokecenterRoofDark;
+        ctx.fillStyle = pal.dark;
         ctx.fillRect(px, py + ry + 3, s, 1);
-        ctx.fillStyle = Col.pokecenterRoofLight;
+        ctx.fillStyle = pal.light;
         ctx.fillRect(px + 1, py + ry + 1, s - 2, 1);
-        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillStyle = pal.outline;
         for (let rx = offset; rx < s; rx += 8) {
           ctx.fillRect(px + rx, py + ry + 2, 1, 2);
         }
@@ -645,50 +689,79 @@
 
       // Top ridge highlight
       if (!hasN) {
-        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillStyle = pal.outline;
         ctx.fillRect(px, py, s, 1);
-        ctx.fillStyle = '#ff9888';
+        ctx.fillStyle = pal.ridge;
         ctx.fillRect(px, py + 1, s, 1);
       }
 
       // Deep shaded eaves on lower roof edge
       if (!hasS) {
-        ctx.fillStyle = Col.pokecenterRoofDark;
+        ctx.fillStyle = pal.dark;
         ctx.fillRect(px, py + s - 3, s, 2);
-        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillStyle = pal.outline;
         ctx.fillRect(px, py + s - 1, s, 1);
       }
     }
 
-    function drawWall(ctx, px, py, tx, ty) {
+    // House walls, parameterised by palette. The middle tile of a 3-wide
+    // house (both neighbours the same wall) gets a wooden door instead of
+    // a window. wallChar is the tile letter ('C'/'a'/'m'); doorOnly when
+    // this wall type has its own door (houses, not the PokéCenter — its
+    // door is the dedicated 'D' tile).
+    function drawWall(ctx, px, py, tx, ty, wallChar, pal, doorOnly) {
       const s = C.tileSize;
-      const hasS = World.getTile(tx, ty + 1) === 'C' || World.getTile(tx, ty + 1) === 'D';
+      const hasS = World.getTile(tx, ty + 1) === wallChar || World.getTile(tx, ty + 1) === 'D';
+      const isDoorTile = doorOnly &&
+        World.getTile(tx - 1, ty) === wallChar &&
+        World.getTile(tx + 1, ty) === wallChar;
 
-      // Warm cream stucco wall
-      ctx.fillStyle = Col.pokecenterWall;
+      // Warm stucco wall
+      ctx.fillStyle = pal.wall;
       ctx.fillRect(px, py, s, s);
 
       // Subtle plaster shading & vertical seams
-      ctx.fillStyle = Col.pokecenterWallShade;
+      ctx.fillStyle = pal.shade;
       ctx.fillRect(px, py + 12, s, 2);
       ctx.fillRect(px, py, 1, s);
 
       // Roof cast shadow on upper wall row
-      if (World.getTile(tx, ty - 1) === 'R') {
+      const above = World.getTile(tx, ty - 1);
+      if (above === 'R' || above === 'A' || above === 'M') {
         ctx.fillStyle = 'rgba(28, 36, 48, 0.25)';
         ctx.fillRect(px, py, s, 2);
       }
 
       // Bottom stone plinth trim
       if (!hasS) {
-        ctx.fillStyle = Col.pokecenterTrim;
+        ctx.fillStyle = pal.trim;
         ctx.fillRect(px, py + s - 2, s, 2);
-        ctx.fillStyle = Col.pokecenterTrimLight;
+        ctx.fillStyle = pal.trimLight;
         ctx.fillRect(px, py + s - 3, s, 1);
       }
 
+      if (isDoorTile) {
+        // Wooden front door with panels, knob and stone step
+        ctx.fillStyle = pal.trim;
+        ctx.fillRect(px + 3, py + 2, 10, 13);
+        ctx.fillStyle = pal.door;
+        ctx.fillRect(px + 4, py + 3, 8, 11);
+        ctx.fillStyle = pal.doorLight;
+        ctx.fillRect(px + 4, py + 3, 8, 1);
+        ctx.fillStyle = pal.doorDark;
+        ctx.fillRect(px + 5, py + 5, 2, 3);
+        ctx.fillRect(px + 9, py + 5, 2, 3);
+        ctx.fillRect(px + 5, py + 10, 2, 3);
+        ctx.fillRect(px + 9, py + 10, 2, 3);
+        ctx.fillStyle = Col.gold;
+        ctx.fillRect(px + 10, py + 9, 2, 1);
+        ctx.fillStyle = Col.fountainStoneLight;
+        ctx.fillRect(px + 2, py + 14, 12, 1);
+        return;
+      }
+
       // Blue-tinted glass windows with specular diagonal glint
-      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillStyle = pal.trim;
       ctx.fillRect(px + 2, py + 3, 12, 8);
       ctx.fillStyle = Col.doorGlassDark;
       ctx.fillRect(px + 3, py + 4, 10, 6);
@@ -699,7 +772,7 @@
       ctx.fillRect(px + 4, py + 5, 2, 1);
       ctx.fillRect(px + 9, py + 6, 2, 1);
       // Window frame mullion & stone sill
-      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillStyle = pal.trim;
       ctx.fillRect(px + 7, py + 4, 2, 6);
       ctx.fillStyle = Col.fountainStoneLight;
       ctx.fillRect(px + 2, py + 11, 12, 1);
@@ -775,6 +848,217 @@
       ctx.fillRect(px + 4, py + 7, 6, 1);
     }
 
+    // Alameda pond (estanque): deep blue water with animated ripples,
+    // sun glints and foam, stone rim auto-tiled like the fountain, rounded
+    // corners cut back to grass, and a lily pad or two. Water Pokémon swim
+    // here as decoration (drawn as entities on top of the water).
+    function drawPond(ctx, px, py, timeMs, tx, ty) {
+      const s = C.tileSize;
+      const pulse = Math.floor(timeMs / 240) % 3;
+      const h = hash2d(tx + 7, ty + 13);
+
+      const hasN = World.getTile(tx, ty - 1) === 'O';
+      const hasS = World.getTile(tx, ty + 1) === 'O';
+      const hasW = World.getTile(tx - 1, ty) === 'O';
+      const hasE = World.getTile(tx + 1, ty) === 'O';
+
+      // Deep water base
+      ctx.fillStyle = Col.waterDeep;
+      ctx.fillRect(px, py, s, s);
+
+      // Mid blue water
+      ctx.fillStyle = Col.waterMid;
+      ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
+
+      // Slow travelling ripple bands
+      ctx.fillStyle = Col.waterLight;
+      const wY = py + 3 + (pulse * 3) % 8;
+      ctx.fillRect(px + 2, wY, 7, 1);
+      ctx.fillRect(px + 8, py + 11 - pulse, 6, 1);
+      ctx.fillRect(px + 4, py + 6 + pulse, 4, 1);
+
+      // Sun glints
+      ctx.fillStyle = Col.waterFoam;
+      ctx.fillRect(px + 3, py + 12, 4, 1);
+      ctx.fillRect(px + 10, py + 4, 3, 1);
+      if (pulse === 0) {
+        ctx.fillRect(px + 6, py + 8, 2, 1);
+        ctx.fillRect(px + 12, py + 13, 2, 1);
+      } else if (pulse === 1) {
+        ctx.fillRect(px + 11, py + 7, 2, 1);
+        ctx.fillRect(px + 4, py + 13, 2, 1);
+      } else {
+        ctx.fillRect(px + 8, py + 10, 2, 1);
+      }
+
+      // Lily pad with a pink bud (deterministic per tile)
+      if ((h % 3) === 0) {
+        const lx = px + ((h >> 4) % 7) + 2;
+        const ly = py + ((h >> 8) % 7) + 4;
+        ctx.fillStyle = Col.pondLily;
+        ctx.fillRect(lx, ly, 5, 3);
+        ctx.fillRect(lx + 1, ly - 1, 3, 1);
+        ctx.fillStyle = Col.pondLilyLight;
+        ctx.fillRect(lx + 1, ly, 2, 1);
+        ctx.fillStyle = Col.pondLilyFlower;
+        ctx.fillRect(lx + 2, ly - 1, 1, 1);
+      }
+
+      // Stone rim on outer edges (auto-tiled with the pond)
+      const rim = 2;
+      if (!hasN) {
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py, s, 1);
+        ctx.fillStyle = Col.pondStoneLight;
+        ctx.fillRect(px, py + 1, s, 1);
+        ctx.fillStyle = Col.pondStoneDark;
+        ctx.fillRect(px, py + rim, s, 1);
+      }
+      if (!hasS) {
+        ctx.fillStyle = Col.pondStoneLight;
+        ctx.fillRect(px, py + s - rim - 1, s, 1);
+        ctx.fillStyle = Col.pondStoneDark;
+        ctx.fillRect(px, py + s - 2, s, 1);
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py + s - 1, s, 1);
+      }
+      if (!hasW) {
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py, 1, s);
+        ctx.fillStyle = Col.pondStoneLight;
+        ctx.fillRect(px + 1, py, 1, s);
+        ctx.fillStyle = Col.pondStoneDark;
+        ctx.fillRect(px + rim, py, 1, s);
+      }
+      if (!hasE) {
+        ctx.fillStyle = Col.pondStoneDark;
+        ctx.fillRect(px + s - rim - 1, py, 1, s);
+        ctx.fillStyle = Col.pondStoneLight;
+        ctx.fillRect(px + s - rim, py, 1, s);
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px + s - 1, py, 1, s);
+      }
+
+      // Rounded corners cut back to grass
+      function cutCorner(cx, cy, flipX, flipY) {
+        const sx = flipX ? -1 : 1;
+        const sy = flipY ? -1 : 1;
+        ctx.fillStyle = Col.grassMid;
+        ctx.fillRect(cx, cy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + sy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + 2 * sy, 2 * sx, 1 * sy);
+        ctx.fillStyle = Col.grassLight;
+        ctx.fillRect(cx, cy, 2 * sx, 1 * sy);
+      }
+      if (!hasN && !hasW) cutCorner(px, py, false, false);
+      if (!hasN && !hasE) cutCorner(px + s - 1, py, true, false);
+      if (!hasS && !hasW) cutCorner(px, py + s - 1, false, true);
+      if (!hasS && !hasE) cutCorner(px + s - 1, py + s - 1, true, true);
+    }
+
+    // Wooden park fence: two horizontal rails with vertical posts, rails
+    // run through to neighbouring fence tiles, end posts cap the run.
+    function drawFence(ctx, px, py, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+      const s = C.tileSize;
+      const hasW = World.getTile(tx - 1, ty) === 'N';
+      const hasE = World.getTile(tx + 1, ty) === 'N';
+
+      // Soft shadow under the fence
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 1, py + 12, 14, 3);
+
+      // Rails (top and bottom) running the full tile width
+      ctx.fillStyle = Col.fenceDark;
+      ctx.fillRect(px, py + 4, s, 2);
+      ctx.fillRect(px, py + 9, s, 2);
+      ctx.fillStyle = Col.fenceWood;
+      ctx.fillRect(px, py + 4, s, 1);
+      ctx.fillRect(px, py + 9, s, 1);
+      ctx.fillStyle = Col.fenceLight;
+      ctx.fillRect(px, py + 4, s, 1);
+      ctx.fillRect(px, py + 9, s, 1);
+
+      // Centre post + end posts where the run stops
+      ctx.fillStyle = Col.fenceDark;
+      ctx.fillRect(px + 7, py + 2, 3, 11);
+      ctx.fillStyle = Col.fenceWood;
+      ctx.fillRect(px + 7, py + 2, 2, 10);
+      ctx.fillStyle = Col.fenceLight;
+      ctx.fillRect(px + 7, py + 2, 1, 9);
+      if (!hasW) {
+        ctx.fillStyle = Col.fenceDark;
+        ctx.fillRect(px, py + 2, 3, 11);
+        ctx.fillStyle = Col.fenceWood;
+        ctx.fillRect(px, py + 2, 2, 10);
+        ctx.fillStyle = Col.fenceLight;
+        ctx.fillRect(px, py + 2, 1, 9);
+      }
+      if (!hasE) {
+        ctx.fillStyle = Col.fenceDark;
+        ctx.fillRect(px + 13, py + 2, 3, 11);
+        ctx.fillStyle = Col.fenceWood;
+        ctx.fillRect(px + 13, py + 2, 2, 10);
+        ctx.fillStyle = Col.fenceLight;
+        ctx.fillRect(px + 13, py + 2, 1, 9);
+      }
+    }
+
+    // Round garden bush: dark outline, layered green puffs with sunlit
+    // crown and shaded underside, cast shadow on the grass.
+    function drawBush(ctx, px, py, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+      const h = hash2d(tx + 5, ty + 11);
+
+      // Cast shadow
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 2, py + 13, 12, 2);
+      ctx.fillRect(px + 4, py + 12, 8, 1);
+
+      // Outer silhouette
+      ctx.fillStyle = Col.treeOutline;
+      ctx.fillRect(px + 3, py + 4, 10, 1);
+      ctx.fillRect(px + 2, py + 5, 12, 1);
+      ctx.fillRect(px + 1, py + 6, 14, 6);
+      ctx.fillRect(px + 2, py + 12, 12, 1);
+
+      // Deep shaded lower foliage
+      ctx.fillStyle = Col.treeLeafDark;
+      ctx.fillRect(px + 2, py + 9, 12, 3);
+      ctx.fillRect(px + 3, py + 11, 10, 1);
+
+      // Mid puffs
+      ctx.fillStyle = Col.treeLeafMid;
+      ctx.fillRect(px + 3, py + 5, 10, 5);
+      ctx.fillRect(px + 5, py + 4, 6, 6);
+
+      // Sunlit crown
+      ctx.fillStyle = Col.treeLeafLight;
+      ctx.fillRect(px + 4, py + 5, 5, 3);
+      ctx.fillRect(px + 9, py + 6, 3, 2);
+      ctx.fillStyle = Col.treeLeafSun;
+      ctx.fillRect(px + 5, py + 5, 2, 1);
+      ctx.fillRect(px + 10, py + 6, 1, 1);
+
+      // A tiny berry or two on some bushes
+      if ((h % 3) === 0) {
+        ctx.fillStyle = '#e83858';
+        ctx.fillRect(px + ((h >> 3) % 8) + 4, py + 8, 1, 1);
+        ctx.fillRect(px + ((h >> 6) % 7) + 5, py + 10, 1, 1);
+      }
+    }
+
+    const ROOF_PALS = {
+      R: { base: Col.pokecenterRoof, light: Col.pokecenterRoofLight, dark: Col.pokecenterRoofDark, outline: Col.pokecenterRoofOutline, ridge: '#ff9888' },
+      A: { base: Col.houseOrangeRoof, light: Col.houseOrangeRoofLight, dark: Col.houseOrangeRoofDark, outline: Col.houseOrangeRoofOutline, ridge: '#ffc890' },
+      M: { base: Col.housePurpleRoof, light: Col.housePurpleRoofLight, dark: Col.housePurpleRoofDark, outline: Col.housePurpleRoofOutline, ridge: '#d8a8f8' },
+    };
+    const WALL_PALS = {
+      C: { wall: Col.pokecenterWall, shade: Col.pokecenterWallShade, trim: Col.pokecenterTrim, trimLight: Col.pokecenterTrimLight, door: '#8c5c28', doorLight: '#b08048', doorDark: '#5c3818' },
+      a: { wall: Col.houseOrangeWall, shade: Col.houseOrangeWallShade, trim: Col.houseOrangeTrim, trimLight: Col.houseOrangeTrimLight, door: '#8c5c28', doorLight: '#b08048', doorDark: '#5c3818' },
+      m: { wall: Col.housePurpleWall, shade: Col.housePurpleWallShade, trim: Col.housePurpleTrim, trimLight: Col.housePurpleTrimLight, door: '#6c4a28', doorLight: '#96703e', doorDark: '#4c3018' },
+    };
+
     function drawTile(ctx, tile, px, py, timeMs, tx, ty) {
       if (tile === 'P') return drawSandPath(ctx, px, py, tx, ty);
       if (tile === 'G') return drawTallGrass(ctx, px, py, timeMs, tx, ty);
@@ -783,10 +1067,17 @@
       if (tile === 'B') return drawBench(ctx, px, py, tx, ty);
       if (tile === 'F') return drawFountain(ctx, px, py, timeMs, tx, ty);
       if (tile === 'V') return drawViaduct(ctx, px, py, tx, ty);
-      if (tile === 'R') return drawRoof(ctx, px, py, tx, ty);
-      if (tile === 'C') return drawWall(ctx, px, py, tx, ty);
+      if (tile === 'R') return drawRoof(ctx, px, py, tx, ty, 'R', ROOF_PALS.R);
+      if (tile === 'A') return drawRoof(ctx, px, py, tx, ty, 'A', ROOF_PALS.A);
+      if (tile === 'M') return drawRoof(ctx, px, py, tx, ty, 'M', ROOF_PALS.M);
+      if (tile === 'C') return drawWall(ctx, px, py, tx, ty, 'C', WALL_PALS.C, false);
+      if (tile === 'a') return drawWall(ctx, px, py, tx, ty, 'a', WALL_PALS.a, true);
+      if (tile === 'm') return drawWall(ctx, px, py, tx, ty, 'm', WALL_PALS.m, true);
       if (tile === 'D') return drawDoor(ctx, px, py);
       if (tile === 'S') return drawSign(ctx, px, py, tx, ty);
+      if (tile === 'O') return drawPond(ctx, px, py, timeMs, tx, ty);
+      if (tile === 'N') return drawFence(ctx, px, py, tx, ty);
+      if (tile === 'U') return drawBush(ctx, px, py, tx, ty);
       return drawGrassBase(ctx, px, py, tx, ty);
     }
 
@@ -815,7 +1106,11 @@
       camX = Math.max(0, Math.min(mapW - C.width, camX));
       camY = Math.max(0, Math.min(mapH - C.height, camY));
 
-      wCtx.clearRect(0, 0, C.width, C.height);
+      // The whole scene is drawn to the offscreen buffer first; the zoom
+      // blit at the end crops 192×128 around the player and upscales it
+      // to 240×160 (nearest neighbour, crisp). All drawing below happens
+      // in offscreen coordinates.
+      oCtx.clearRect(0, 0, C.width, C.height);
 
       const startCol = Math.max(0, Math.floor(camX / s));
       const endCol = Math.min(World.getMapWidth() - 1, Math.ceil((camX + C.width) / s));
@@ -825,29 +1120,36 @@
       for (let ty = startRow; ty <= endRow; ty++) {
         for (let tx = startCol; tx <= endCol; tx++) {
           const tile = World.getTile(tx, ty);
-          drawTile(wCtx, tile, tx * s - camX, ty * s - camY, timeMs, tx, ty);
+          drawTile(oCtx, tile, tx * s - camX, ty * s - camY, timeMs, tx, ty);
         }
       }
 
       // Crisp GBA-style PokéCenter roof sign
       const signX = 4 * s - camX - 10;
       const signY = 3 * s - camY + 2;
-      wCtx.fillStyle = Col.pokecenterRoofOutline;
-      wCtx.fillRect(signX - 1, signY - 1, 38, 12);
-      wCtx.fillStyle = '#ffffff';
-      wCtx.fillRect(signX, signY, 36, 10);
-      wCtx.fillStyle = Col.pokecenterRoof;
-      wCtx.fillRect(signX, signY, 36, 2);
+      oCtx.fillStyle = Col.pokecenterRoofOutline;
+      oCtx.fillRect(signX - 1, signY - 1, 38, 12);
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(signX, signY, 36, 10);
+      oCtx.fillStyle = Col.pokecenterRoof;
+      oCtx.fillRect(signX, signY, 36, 2);
       // Mini Poké Ball dot
-      wCtx.fillStyle = Col.pokecenterRoof;
-      wCtx.fillRect(signX + 3, signY + 4, 4, 2);
-      wCtx.fillStyle = Col.outline;
-      wCtx.fillRect(signX + 3, signY + 6, 4, 1);
-      wCtx.fillStyle = '#e0e8f0';
-      wCtx.fillRect(signX + 3, signY + 7, 4, 1);
-      wCtx.fillStyle = Col.pokecenterRoofDark;
-      wCtx.font = 'bold 8px monospace';
-      wCtx.fillText('POKÉ', signX + 10, signY + 9);
+      oCtx.fillStyle = Col.pokecenterRoof;
+      oCtx.fillRect(signX + 3, signY + 4, 4, 2);
+      oCtx.fillStyle = Col.outline;
+      oCtx.fillRect(signX + 3, signY + 6, 4, 1);
+      oCtx.fillStyle = '#e0e8f0';
+      oCtx.fillRect(signX + 3, signY + 7, 4, 1);
+      oCtx.fillStyle = Col.pokecenterRoofDark;
+      oCtx.font = 'bold 8px monospace';
+      oCtx.fillText('POKÉ', signX + 10, signY + 9);
+
+      // Characters are drawn from the full 32×32 art at 24×24 (1.5 tiles),
+      // bottom-aligned to their tile: the 16×16 downsample erased the
+      // faces, so the map now shows the detailed art directly. The 24 px
+      // sprite overhangs 4 px to each side and 8 px above its tile.
+      const CHAR_W = 24;
+      const CHAR_H = 24;
 
       // Entities sorted by Y for crisp depth overlap
       const entities = World.NPCS.map((npc) => ({
@@ -855,39 +1157,60 @@
         draw: () => {
           const vx = npc.vx !== undefined ? npc.vx : npc.x;
           const vy = npc.vy !== undefined ? npc.vy : npc.y;
-          const sp = Sprites.getCharacterCanvas(npc.sprite, npc.dir, npc.stepFrame || 0);
-          const dx = Math.round(vx * s - camX);
-          const dy = Math.round(vy * s - camY - 2);
-          // Native 16×16 pixel art, drawn crisp (no smoothing) like the GBA.
-          wCtx.drawImage(sp, dx, dy, s, s);
+          const sp = Sprites.getCharacterCanvasBig(npc.sprite, npc.dir, npc.stepFrame || 0);
+          const dx = Math.round(vx * s - camX) - 4;
+          const dy = Math.round(vy * s - camY) - 10;
+          oCtx.drawImage(sp, dx, dy, CHAR_W, CHAR_H);
 
           // "!" reaction when the player talks to this NPC (FireRed).
           // It is NOT permanent: it only shows ~600 ms after being spoken to.
           if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
             const bob = Math.floor(timeMs / 160) % 2;
-            wCtx.fillStyle = Col.outline;
-            wCtx.fillRect(dx + 5, dy - 9 + bob, 6, 7);
-            wCtx.fillStyle = Col.gold;
-            wCtx.fillRect(dx + 6, dy - 8 + bob, 4, 5);
-            wCtx.fillStyle = Col.outline;
-            wCtx.fillRect(dx + 7, dy - 7 + bob, 2, 2);
-            wCtx.fillRect(dx + 7, dy - 4 + bob, 2, 1);
+            oCtx.fillStyle = Col.outline;
+            oCtx.fillRect(dx + 9, dy - 9 + bob, 6, 7);
+            oCtx.fillStyle = Col.gold;
+            oCtx.fillRect(dx + 10, dy - 8 + bob, 4, 5);
+            oCtx.fillStyle = Col.outline;
+            oCtx.fillRect(dx + 11, dy - 7 + bob, 2, 2);
+            oCtx.fillRect(dx + 11, dy - 4 + bob, 2, 1);
           }
         },
       }));
+
+      // Decorative world Pokémon (pond, trees, bushes, bench, fence):
+      // small, bobbing, purely scenic — they never block or talk.
+      for (const deco of World.WORLD_POKEMON) {
+        entities.push({
+          y: deco.y,
+          draw: () => {
+            const sp = Sprites.getPokemonCanvas(deco.species, 2);
+            const bobY = Math.round(Math.sin((timeMs + deco.phase * 450) / 350));
+            oCtx.drawImage(sp, deco.x * s - camX, deco.y * s - camY + bobY, s, s);
+          },
+        });
+      }
 
       entities.push({
         y: state.visualPos.y,
         draw: () => {
           const role = (state.trainer && state.trainer.id) || 'kino';
-          const sp = Sprites.getCharacterCanvas(role, state.playerPos.dir, state.stepFrame || 0);
-          // Native 16×16 pixel art, drawn crisp (no smoothing) like the GBA.
-          wCtx.drawImage(sp, Math.round(px - camX) + bumpDX, Math.round(py - camY - 2) + bumpDY, s, s);
+          const sp = Sprites.getCharacterCanvasBig(role, state.playerPos.dir, state.stepFrame || 0);
+          oCtx.drawImage(sp, Math.round(px - camX) - 4 + bumpDX, Math.round(py - camY) - 10 + bumpDY, CHAR_W, CHAR_H);
         },
       });
 
       entities.sort((a, b) => a.y - b.y);
       entities.forEach((e) => e.draw());
+
+      // 1.25× camera zoom: crop 192×128 around the player and upscale to
+      // the full 240×160 screen (nearest neighbour — hard pixels, no blur).
+      const pcx = px - camX + s / 2;
+      const pcy = py - camY + s / 2;
+      const zx = Math.max(0, Math.min(C.width - 192, Math.round(pcx - 96)));
+      const zy = Math.max(0, Math.min(C.height - 128, Math.round(pcy - 64)));
+      wCtx.imageSmoothingEnabled = false;
+      wCtx.clearRect(0, 0, C.width, C.height);
+      wCtx.drawImage(offCanvas, zx, zy, 192, 128, 0, 0, C.width, C.height);
     }
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).

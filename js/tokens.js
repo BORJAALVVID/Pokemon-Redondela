@@ -89,6 +89,32 @@
       doorGlassDark: '#2878b8',
       doorGlassShine: '#d8f4ff',
 
+      // Neighbour houses (same GBA palette discipline, different roofs)
+      houseOrangeRoof: '#e88030',
+      houseOrangeRoofLight: '#ffb060',
+      houseOrangeRoofDark: '#a85018',
+      houseOrangeRoofOutline: '#5c2810',
+      houseOrangeWall: '#f8e8c8',
+      houseOrangeWallShade: '#d8c098',
+      houseOrangeTrim: '#6c4a28',
+      houseOrangeTrimLight: '#a88050',
+      housePurpleRoof: '#9858d0',
+      housePurpleRoofLight: '#c088f0',
+      housePurpleRoofDark: '#582890',
+      housePurpleRoofOutline: '#301050',
+      housePurpleWall: '#e8dcf8',
+      housePurpleWallShade: '#c4aee0',
+      housePurpleTrim: '#4c2c6c',
+      housePurpleTrimLight: '#8060a8',
+
+      // Pond stone border (reuses the fountain stone family)
+      pondStone: '#c8d4d8',
+      pondStoneLight: '#eef4f6',
+      pondStoneDark: '#78909c',
+      pondLily: '#3a9a3a',
+      pondLilyLight: '#6cc86c',
+      pondLilyFlower: '#ff9ac0',
+
       // Viaduct Stone
       viaductStone: '#a8b0b8',
       viaductStoneLight: '#d0d8e0',

@@ -17,31 +17,38 @@
    * C = fachada del Centro Pokémon (sólido)
    * D = puerta del Centro Pokémon (interactuable -> cura gratis)
    * S = cartel informativo (sólido, interactuable)
+   * O = estanque con agua (sólido, animado; con Pokémon de agua)
+   * N = valla de madera (sólido)
+   * U = arbusto (sólido)
+   * A = tejado naranja de casa (sólido)
+   * a = fachada de casa de tejado naranja (sólido)
+   * M = tejado morado de casa (sólido)
+   * m = fachada de casa de tejado morado (sólido)
    */
   const MAP_ROWS = [
     'VVVVVVVVVVVVVVVVVVVVVVVV',
     'TTTVVVVVVVVVVVVVVVVVVTTT',
-    'TT.RRRRRTW.PP...GGGGGGTT',
-    'TT.RRRRR.T.PP...GGGGGGTT',
-    'TT.CCCCCW.TPP...GGGGGGTT',
-    'TT.CCDCC...PP...GGGGGGTT',
-    'TT..PPP.W.TPP...GGGGGGTT',
-    'TT..P.W..B.PP.B..W.T.WTT',
+    'TT.RRRRRTW.PP.WWNNNMMMTT',
+    'TT.RRRRR.T.PP..NOOOMMMTT',
+    'TT.CCCCCW.TPP..NOOOmmmTT',
+    'TT.CCDCC...PP..NOOOGUGTT',
+    'TTNNPPPNW.TPPU..GGGGGGTT',
+    'TTNNP.W..B.PPUB..W.T.WTT',
     'TT..PPPPPPPPPPPPPPPP..TT',
-    'TT..PW.T.PPPPPP.W.TP..TT',
-    'TT.BP...PPFFPP.W.P.B..TT',
-    'TT..P.W.PPFFPP...P.T..TT',
-    'TT..PPPPPPPPPPPPPPPP..TT',
-    'TT.GGGG..B.PP.B..GGGGWTT',
-    'TT.GGGG.W.TPP.W.TGGGG.TT',
-    'TT.GGGG.WT.PP.WS.GGGG.TT',
-    'TT.GGGG.W.TPP.W..GGGG.TT',
-    'TT.GGGG.W..PPT.W.GGGG.TT',
+    'TTWWPW.T.PPPPPPWW.TP..TT',
+    'TTUBP...PPFFPPWW.P.B.NTT',
+    'TT..P.WWPPFFPP...P.T.NTT',
+    'TTW.PPPPPPPPPPPPPPPPUWTT',
+    'TTNAAAUU.B.PP.B..GGGGWTT',
+    'TTNAAAG.WUTPP.W.TGGGG.TT',
+    'TTNaaaG.WT.PP.WS.GGGG.TT',
+    'TTWGGGG.W.TPPWW..GGGG.TT',
+    'TT.GGGG.WU.PPT.W.GGGG.TT',
     'TTTTTTT...PPPP...TTTTTTT',
     'TTTTTTTTTTTTTTTTTTTTTTTT',
   ];
 
-  const SOLID_TILES = new Set(['T', 'B', 'F', 'V', 'R', 'C', 'D', 'S']);
+  const SOLID_TILES = new Set(['T', 'B', 'F', 'V', 'R', 'C', 'D', 'S', 'O', 'N', 'U', 'A', 'a', 'M', 'm']);
 
   const NPCS = [
     {
@@ -92,6 +99,26 @@
       dir: 'right',
       role: 'professor',
     },
+  ];
+
+  /**
+   * Pokémon decorativos del mundo (como en la referencia: Pokémon sueltos
+   * por el pueblo y en el estanque). Son pura decoración viva: NO bloquean,
+   * NO se puede hablar con ellos y NO afectan a los encuentros de hierba
+   * alta. Todos están sobre baldosas sólidas (estanque, árbol, arbusto,
+   * banco, valla) para que el jugador nunca los atraviese andando.
+   * phase: desfase del balanceo (bamboleo) en el agua / sobre la rama.
+   */
+  const WORLD_POKEMON = [
+    { species: 'squirtle', x: 17, y: 4, phase: 0 },
+    { species: 'wartortle', x: 18, y: 5, phase: 2 },
+    { species: 'pidgey', x: 8, y: 2, phase: 1 },
+    { species: 'pidgeotto', x: 9, y: 3, phase: 3 },
+    { species: 'caterpie', x: 13, y: 6, phase: 0 },
+    { species: 'oddish', x: 13, y: 7, phase: 2 },
+    { species: 'bulbasaur', x: 20, y: 5, phase: 1 },
+    { species: 'pikachu', x: 9, y: 7, phase: 0 },
+    { species: 'rattata', x: 2, y: 6, phase: 2 },
   ];
 
   const DIR_VECTORS = Object.freeze({
@@ -158,6 +185,7 @@
   PokeRedondela.World = Object.freeze({
     MAP_ROWS,
     NPCS,
+    WORLD_POKEMON,
     DIR_VECTORS,
     getMapWidth,
     getMapHeight,
