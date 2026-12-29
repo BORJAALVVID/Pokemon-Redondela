@@ -63,10 +63,17 @@ html, body {
   overflow: hidden; user-select: none; touch-action: manipulation;
 }
 
+body { display: flex; align-items: center; justify-content: center; }
+
+@media (max-height: 500px) {
+  html, body { overflow: auto; }
+  .console-shell { max-height: none !important; }
+}
+
 .hidden { display: none !important; }
 
 .console-shell {
-  width: min(100vw, 540px); height: 100dvh; max-height: 860px; margin: 0 auto;
+  width: min(100vw, 540px); height: auto; max-height: 100dvh; margin: 0 auto;
   display: flex; flex-direction: column;
   background: linear-gradient(180deg, var(--color-shell-highlight) 0%, var(--color-shell-bg) 8%, var(--color-shell-dark) 100%);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
@@ -75,8 +82,7 @@ html, body {
 }
 
 @media (min-width: 560px) {
-  body { display: flex; align-items: center; justify-content: center; }
-  .console-shell { height: min(96dvh, 780px); border-radius: 26px; border: 3px solid var(--color-shell-dark); }
+  .console-shell { max-height: min(96dvh, 780px); border-radius: 26px; border: 3px solid var(--color-shell-dark); }
 }
 
 .console-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; color: var(--color-text-light); }
@@ -89,18 +95,18 @@ html, body {
 .icon-btn:active { transform: scale(0.94); }
 
 .screen-bezel {
-  flex: 1 1 auto; min-height: 0; background: var(--color-bezel-bg);
+  flex: 0 0 auto; background: var(--color-bezel-bg);
   border-radius: var(--radius-lg); border: 3px solid var(--color-bezel-edge);
   padding: var(--space-sm); display: flex; align-items: center; justify-content: center;
   box-shadow: inset 0 4px 12px rgba(0,0,0,0.6);
 }
 
 .game-screen {
-  position: relative; width: 100%; height: 100%; background: var(--color-screen-bg);
+  position: relative; width: 100%; height: auto; aspect-ratio: 3 / 2; background: var(--color-screen-bg);
   border-radius: var(--radius-sm); overflow: hidden; border: 2px solid #0e1116;
 }
 
-#world-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; background: #1b2420; }
+#world-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #78d050; }
 
 .overworld-hud { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 4; }
 .hud-pill { background: rgba(24,30,38,0.84); color: var(--color-text-light); border: 1.5px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 3px 9px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
@@ -174,8 +180,8 @@ html, body {
 .type-veneno { background: var(--type-veneno); }
 
 .battle-screen { background: #182028; overflow: hidden; }
-.battle-arena { position: relative; flex: 1 1 58%; min-height: 150px; background: linear-gradient(180deg, #58b0f8 0%, #a8e0ff 55%, #68c048 56%, #489030 100%); overflow: hidden; }
-#battle-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+.battle-arena { position: relative; flex: 1 1 auto; min-height: 0; background: linear-gradient(180deg, #58b0f8 0%, #a8e0ff 55%, #68c048 56%, #489030 100%); overflow: hidden; }
+#battle-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; object-fit: contain; }
 
 .battle-hud {
   position: absolute;
@@ -242,10 +248,10 @@ html, body {
 
 .battle-panel {
   flex: 0 0 auto;
-  min-height: 108px;
+  min-height: 92px;
   background: linear-gradient(180deg, #283440 0%, #1c242c 100%);
   border-top: 3px solid #101418;
-  padding: 6px;
+  padding: 5px;
   display: flex;
   gap: 6px;
 }

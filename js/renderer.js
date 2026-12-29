@@ -71,6 +71,21 @@
       ctx.fillStyle = 'rgba(32, 96, 24, 0.18)';
       ctx.fillRect(px, py + s - 1, s, 1);
 
+      // Third sparse blade cluster for extra texture
+      if ((h % 5) === 0) {
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px + ((h >> 8) % 12) + 1, py + ((h >> 17) % 10) + 2, 1, 2);
+        ctx.fillRect(px + ((h >> 8) % 12) + 2, py + ((h >> 17) % 10) + 3, 1, 1);
+      }
+
+      // Rare tiny white daisy with a yellow heart
+      if ((h % 13) === 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 12) % 11) + 2, 2, 2);
+        ctx.fillStyle = '#ffe838';
+        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 12) % 11) + 2, 1, 1);
+      }
+
       // Occasional tiny white/yellow meadow speck
       if ((h % 7) === 0) {
         ctx.fillStyle = '#fff8b8';
@@ -109,6 +124,18 @@
       // Extra smooth pebbles
       ctx.fillStyle = Col.pathStone;
       ctx.fillRect(px + ((h >> 24) % 9) + 4, py + ((h >> 26) % 8) + 8, 2, 1);
+
+      // Rounded cobble stone set into the path
+      if ((h % 3) === 0) {
+        const sx = px + ((h >> 7) % 8) + 3;
+        const sy = py + ((h >> 11) % 8) + 4;
+        ctx.fillStyle = Col.pathBorder;
+        ctx.fillRect(sx, sy, 4, 3);
+        ctx.fillStyle = Col.pathStone;
+        ctx.fillRect(sx + 1, sy, 2, 2);
+        ctx.fillStyle = Col.pathLight;
+        ctx.fillRect(sx + 1, sy, 2, 1);
+      }
 
       // Auto-tile borders where path meets grass/tall grass
       const n = isPathLike(tx, ty - 1);
@@ -324,6 +351,15 @@
       ctx.fillRect(px + 2, py + 9, 2, 1);
       ctx.fillRect(px + 12, py + 9, 2, 1);
 
+      // A drifting leaf or two beneath the canopy
+      const lh = hash2d(tx + 31, ty + 17);
+      if ((lh % 4) === 0) {
+        ctx.fillStyle = Col.treeLeafLight;
+        ctx.fillRect(px + ((lh >> 3) % 10) + 3, py + 13, 1, 1);
+        ctx.fillStyle = Col.treeLeafSun;
+        ctx.fillRect(px + ((lh >> 6) % 11) + 2, py + 14, 1, 1);
+      }
+
       // Subtle decorative park fence rail along side tree borders
       const rightTile = World.getTile(tx + 1, ty);
       const leftTile = World.getTile(tx - 1, ty);
@@ -376,6 +412,14 @@
       ctx.fillRect(px + 13, py + 5, 1, 1);
       ctx.fillRect(px + 2, py + 9, 1, 1);
       ctx.fillRect(px + 13, py + 9, 1, 1);
+
+      // Curved metal armrest scrolls at both ends
+      ctx.fillStyle = Col.benchMetalLight;
+      ctx.fillRect(px + 1, py + 3, 2, 1);
+      ctx.fillRect(px + 13, py + 3, 2, 1);
+      ctx.fillStyle = Col.benchMetal;
+      ctx.fillRect(px + 1, py + 6, 1, 2);
+      ctx.fillRect(px + 14, py + 6, 1, 2);
     }
 
     function drawFountain(ctx, px, py, timeMs, tx, ty) {
@@ -403,6 +447,11 @@
       const waveY = py + 3 + (pulse * 2) % 5;
       ctx.fillRect(px + 3, waveY, 6, 1);
       ctx.fillRect(px + 7, py + 9 - pulse, 5, 1);
+
+      // Static diagonal sun glint on the water
+      ctx.fillStyle = Col.waterFoam;
+      ctx.fillRect(px + 4, py + 12, 4, 1);
+      ctx.fillRect(px + 9, py + 5, 3, 1);
 
       // Foam sparkles
       ctx.fillStyle = Col.waterFoam;
@@ -460,37 +509,64 @@
         ctx.fillRect(px + s - 1, py, 1, s);
       }
 
-      // Corner stone bevel
-      if (!hasN && !hasW) {
-        ctx.fillStyle = Col.shadow;
-        ctx.fillRect(px, py, 1, 1);
+      // Rounded outer corners: cut the sharp 90-degree corners back to sand
+      // so the 2x2 pool reads as a round basin, not a blue square.
+      function cutCorner(cx, cy, flipX, flipY) {
+        const sx = flipX ? -1 : 1;
+        const sy = flipY ? -1 : 1;
+        ctx.fillStyle = Col.pathBase;
+        ctx.fillRect(cx, cy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + sy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + 2 * sy, 2 * sx, 1 * sy);
+        ctx.fillStyle = Col.pathLight;
+        ctx.fillRect(cx, cy, 2 * sx, 1 * sy);
+        ctx.fillStyle = Col.grassLight;
+        ctx.fillRect(cx, cy, 1 * sx, 1 * sy);
       }
-      if (!hasN && !hasE) {
-        ctx.fillStyle = Col.shadow;
-        ctx.fillRect(px + s - 1, py, 1, 1);
-      }
+      if (!hasN && !hasW) cutCorner(px, py, false, false);
+      if (!hasN && !hasE) cutCorner(px + s - 1, py, true, false);
+      if (!hasS && !hasW) cutCorner(px, py + s - 1, false, true);
+      if (!hasS && !hasE) cutCorner(px + s - 1, py + s - 1, true, true);
 
-      // Bubbling water spout hint on the inner seam of the 2x2 fountain
-      if (hasS && hasE) {
+      // Central spout: stone pedestal island at the pool centre with an
+      // animated water jet. Each tile draws its own quarter of the island;
+      // the four quarters meet as one solid 8x8 island, and the top two
+      // tiles draw the single 2px jet rising from its centre.
+      let ix = -1;
+      let iy = -1;
+      if (hasS && hasE) { ix = px + 12; iy = py + 12; }
+      else if (hasS && hasW) { ix = px; iy = py + 12; }
+      else if (hasN && hasE) { ix = px + 12; iy = py; }
+      else if (hasN && hasW) { ix = px; iy = py; }
+      if (ix >= 0) {
+        // Pedestal quarter (stone with light top-left edge)
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(ix, iy, 4, 4);
         ctx.fillStyle = Col.fountainStone;
-        ctx.fillRect(px + 13, py + 13, 3, 3);
+        ctx.fillRect(ix, iy, 4, 4);
+        ctx.fillStyle = Col.fountainStoneLight;
+        ctx.fillRect(ix, iy, 4, 1);
+        ctx.fillRect(ix, iy, 1, 4);
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(ix + 3, iy, 1, 4);
+        ctx.fillRect(ix, iy + 3, 4, 1);
+        // Foam ring on the island
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(px + 13, py + 11 - (pulse % 2), 3, 2);
-      } else if (hasS && hasW) {
-        ctx.fillStyle = Col.fountainStoneDark;
-        ctx.fillRect(px, py + 13, 3, 3);
+        ctx.fillRect(ix + 1, iy + 1, 1, 1);
+        ctx.fillRect(ix + 2, iy + 2, 1, 1);
+      }
+      if (hasS && (hasE || hasW)) {
+        // Jet: one 2px column rising from the island centre (top tiles only)
+        const jx = hasE ? px + 15 : px;
+        const jetH = 2 + (pulse % 3);
+        const jetTop = py + 12 - jetH;
+        ctx.fillStyle = Col.waterLight;
+        ctx.fillRect(jx, jetTop, 1, jetH);
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(px, py + 11 - (pulse % 2), 3, 2);
-      } else if (hasN && hasE) {
-        ctx.fillStyle = Col.fountainStoneDark;
-        ctx.fillRect(px + 13, py, 3, 3);
-        ctx.fillStyle = Col.waterLight;
-        ctx.fillRect(px + 12, py + 2, 4, 2);
-      } else if (hasN && hasW) {
-        ctx.fillStyle = Col.fountainStoneDark;
-        ctx.fillRect(px, py, 3, 3);
-        ctx.fillStyle = Col.waterLight;
-        ctx.fillRect(px, py + 2, 4, 2);
+        ctx.fillRect(jx, jetTop, 1, 1);
+        if (pulse === 2) {
+          ctx.fillRect(jx + (hasE ? -1 : 1), jetTop + 1, 1, 1);
+        }
       }
     }
 
@@ -761,7 +837,10 @@
           const sp = Sprites.getCharacterCanvas(npc.sprite, npc.dir, 0);
           const dx = npc.x * s - camX;
           const dy = npc.y * s - camY - 2;
-          wCtx.drawImage(sp, dx, dy);
+          // 32x32 art downsampled to one tile with smoothing for a clean look
+          wCtx.imageSmoothingEnabled = true;
+          wCtx.drawImage(sp, dx, dy, s, s);
+          wCtx.imageSmoothingEnabled = false;
 
           // Exclamation marker bobbing above Rival by the fountain
           if (npc.role === 'rival') {
@@ -783,7 +862,10 @@
           const role = (state.trainer && state.trainer.id) || 'kino';
           const stepFrame = state.isMoving ? (Math.floor(timeMs / 95) % 2) + 1 : 0;
           const sp = Sprites.getCharacterCanvas(role, state.playerPos.dir, stepFrame);
-          wCtx.drawImage(sp, Math.round(px - camX), Math.round(py - camY - 2));
+          // 32x32 art downsampled to one tile with smoothing for a clean look
+          wCtx.imageSmoothingEnabled = true;
+          wCtx.drawImage(sp, Math.round(px - camX), Math.round(py - camY - 2), s, s);
+          wCtx.imageSmoothingEnabled = false;
         },
       });
 
@@ -914,7 +996,7 @@
       } else if (battleState.enemyActive && battleState.enemyActive.hp > 0) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
-          const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 4);
+          const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
           const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -12 : 0;
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
@@ -928,7 +1010,7 @@
       if (battleState.playerActive && battleState.playerActive.hp > 0) {
         const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
-          const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 4);
+          const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 2);
           const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 14 : 0;
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
