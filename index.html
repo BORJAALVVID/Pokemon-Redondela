@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#c03028" />
+  <title>Pokémon Redondela — Edición Alameda</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-blue">
+  <div class="console-shell" id="console-shell">
+    <header class="console-header">
+      <div class="brand-strip">
+        <span class="power-led" aria-hidden="true"></span>
+        <span class="brand-title">POKÉMON REDONDELA</span>
+        <span class="brand-edition">ALAMEDA</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="btn-sound" aria-label="Activar o silenciar sonido" title="Sonido">🔊</button>
+        <button type="button" class="icon-btn" id="btn-menu-top" aria-label="Abrir menú" title="Menú (M)">☰</button>
+      </div>
+    </header>
+
+    <main class="screen-bezel">
+      <div class="game-screen" id="game-screen">
+        <canvas id="world-canvas" width="320" height="240" aria-label="Mapa de la Alameda de Redondela"></canvas>
+
+        <div class="overworld-hud hidden" id="overworld-hud">
+          <div class="hud-pill hud-location" id="hud-location">Alameda de Redondela</div>
+          <div class="hud-pill hud-status" id="hud-status">
+            <span id="hud-trainer-name">Kino</span>
+            <span class="hud-sep">·</span>
+            <span id="hud-badge-indicator" title="Medalla Alameda">🏅 0</span>
+          </div>
+        </div>
+
+        <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+        <section class="overlay-screen title-screen" id="screen-title" aria-label="Pantalla de título">
+          <div class="title-sky">
+            <div class="viaduct-silhouette" aria-hidden="true"></div>
+            <div class="title-logo-wrap">
+              <div class="title-pokemon">POKÉMON</div>
+              <div class="title-sub-banner">REDONDELA</div>
+              <div class="title-version">EDICIÓN ALAMEDA · ROJO FUEGO</div>
+            </div>
+            <div class="title-mascot-row" id="title-mascot-row" aria-hidden="true"></div>
+          </div>
+          <div class="title-actions">
+            <div class="save-preview hidden" id="save-preview"></div>
+            <button type="button" class="fr-btn fr-btn-primary hidden" id="btn-continue">CONTINUAR PARTIDA</button>
+            <button type="button" class="fr-btn fr-btn-accent" id="btn-new-game">NUEVA PARTIDA</button>
+            <p class="title-hint">Cruceta táctil o Flechas · Z/Enter = A · X/Esc = B</p>
+          </div>
+        </section>
+
+        <section class="overlay-screen select-screen hidden" id="screen-trainer" aria-label="Elegir entrenador">
+          <div class="panel-header">
+            <h2>ELIGE TU ENTRENADOR</h2>
+            <p>¿Quién explorará la Alameda de Redondela?</p>
+          </div>
+          <div class="trainer-grid">
+            <button type="button" class="choice-card trainer-card card-blue" data-trainer="kino" id="pick-kino">
+              <div class="sprite-stage" id="sprite-kino"></div>
+              <div class="choice-name">KINO</div>
+              <span class="choice-tag tag-blue">Estilo Azul</span>
+              <p class="choice-desc">Entrenador intrépido de la ría, listo para la Medalla Alameda.</p>
+            </button>
+            <button type="button" class="choice-card trainer-card card-purple" data-trainer="clau" id="pick-clau">
+              <div class="sprite-stage" id="sprite-clau"></div>
+              <div class="choice-name">CLAU</div>
+              <span class="choice-tag tag-purple">Estilo Morado</span>
+              <p class="choice-desc">Estratega apasionada por los Pokémon de Redondela.</p>
+            </button>
+          </div>
+          <div class="panel-footer">
+            <button type="button" class="fr-btn fr-btn-ghost" id="btn-back-title">Volver</button>
+          </div>
+        </section>
+
+        <section class="overlay-screen select-screen hidden" id="screen-starter" aria-label="Elegir Pokémon inicial">
+          <div class="prof-banner">
+            <div class="prof-avatar" id="sprite-prof-intro"></div>
+            <div class="prof-speech">
+              <div class="prof-name">PROFESOR VIADUCTO</div>
+              <p id="prof-intro-text">¡Bienvenido a Redondela! Elige tu primer compañero Pokémon antes de recorrer la Alameda.</p>
+            </div>
+          </div>
+          <div class="starter-grid">
+            <button type="button" class="choice-card starter-card" data-starter="bulbasaur">
+              <div class="sprite-stage" id="sprite-starter-bulbasaur"></div>
+              <div class="choice-name">Bulbasaur</div>
+              <span class="type-badge type-planta">Planta</span>
+              <span class="starter-note">Nv. 5 · Equilibrado</span>
+            </button>
+            <button type="button" class="choice-card starter-card" data-starter="charmander">
+              <div class="sprite-stage" id="sprite-starter-charmander"></div>
+              <div class="choice-name">Charmander</div>
+              <span class="type-badge type-fuego">Fuego</span>
+              <span class="starter-note">Nv. 5 · Ofensivo</span>
+            </button>
+            <button type="button" class="choice-card starter-card" data-starter="squirtle">
+              <div class="sprite-stage" id="sprite-starter-squirtle"></div>
+              <div class="choice-name">Squirtle</div>
+              <span class="type-badge type-agua">Agua</span>
+              <span class="starter-note">Nv. 5 · Defensivo</span>
+            </button>
+          </div>
+          <div class="starter-confirm hidden" id="starter-confirm">
+            <span id="starter-confirm-text"></span>
+            <div class="confirm-btns">
+              <button type="button" class="fr-btn fr-btn-primary" id="btn-confirm-starter">¡Lo elijo!</button>
+              <button type="button" class="fr-btn fr-btn-ghost" id="btn-cancel-starter">Cambiar</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="overlay-screen battle-screen hidden" id="screen-battle" aria-label="Combate Pokémon">
+          <div class="battle-arena" id="battle-arena">
+            <canvas id="battle-canvas" width="320" height="156"></canvas>
+
+            <div class="battle-hud enemy-hud" id="enemy-hud">
+              <div class="hud-row">
+                <span class="poke-name" id="enemy-name">PIDGEY</span>
+                <span class="poke-lv" id="enemy-lv">Nv.3</span>
+              </div>
+              <div class="hp-bar-wrap">
+                <span class="hp-label">PS</span>
+                <div class="hp-track"><div class="hp-fill" id="enemy-hp-fill"></div></div>
+              </div>
+              <div class="hud-subrow">
+                <span class="status-tag hidden" id="enemy-status">PAR</span>
+                <span class="trainer-balls hidden" id="enemy-party-dots"></span>
+              </div>
+            </div>
+
+            <div class="battle-hud player-hud" id="player-hud">
+              <div class="hud-row">
+                <span class="poke-name" id="player-name">CHARMANDER</span>
+                <span class="poke-lv" id="player-lv">Nv.5</span>
+              </div>
+              <div class="hp-bar-wrap">
+                <span class="hp-label">PS</span>
+                <div class="hp-track"><div class="hp-fill" id="player-hp-fill"></div></div>
+              </div>
+              <div class="hud-row hud-hp-num-row">
+                <span class="status-tag hidden" id="player-status">PAR</span>
+                <span class="hp-numbers" id="player-hp-text">20/20</span>
+              </div>
+              <div class="exp-bar-wrap">
+                <span class="exp-label">EXP</span>
+                <div class="exp-track"><div class="exp-fill" id="player-exp-fill"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="battle-panel">
+            <div class="battle-msg-box" id="battle-msg-box">
+              <p id="battle-msg-text">¡Un Pidgey salvaje apareció!</p>
+              <span class="advance-arrow hidden" id="battle-msg-arrow">▼</span>
+            </div>
+
+            <div class="battle-menu hidden" id="battle-menu-root">
+              <button type="button" class="b-btn b-fight" data-action="fight">LUCHAR</button>
+              <button type="button" class="b-btn b-bag" data-action="bag">MOCHILA</button>
+              <button type="button" class="b-btn b-party" data-action="party">POKÉMON</button>
+              <button type="button" class="b-btn b-run" data-action="run">HUIR</button>
+            </div>
+
+            <div class="battle-moves hidden" id="battle-menu-moves">
+              <div class="moves-grid" id="moves-grid"></div>
+              <div class="move-meta-bar">
+                <span id="move-meta-info">Elige un movimiento</span>
+                <button type="button" class="mini-back-btn" id="btn-moves-back">Volver</button>
+              </div>
+            </div>
+
+            <div class="battle-subpanel hidden" id="battle-menu-bag">
+              <div class="subpanel-list" id="battle-bag-list"></div>
+              <button type="button" class="mini-back-btn" id="btn-bag-back">Volver</button>
+            </div>
+
+            <div class="battle-subpanel hidden" id="battle-menu-party">
+              <div class="subpanel-list" id="battle-party-list"></div>
+              <button type="button" class="mini-back-btn" id="btn-party-back">Volver</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="dialogue-box hidden" id="dialogue-box" role="dialog" aria-live="polite">
+          <div class="dialogue-speaker hidden" id="dialogue-speaker"></div>
+          <p class="dialogue-text" id="dialogue-text"></p>
+          <div class="dialogue-choices hidden" id="dialogue-choices"></div>
+          <span class="advance-arrow" id="dialogue-arrow">▼</span>
+        </div>
+
+        <section class="modal-overlay hidden" id="modal-menu" aria-label="Menú del juego">
+          <div class="fr-modal">
+            <div class="modal-head">
+              <h3 id="modal-title">MENÚ</h3>
+              <button type="button" class="mini-back-btn" id="btn-close-modal">Cerrar</button>
+            </div>
+            <div class="modal-tabs" id="modal-tabs">
+              <button type="button" class="tab-btn active" data-tab="party">Equipo</button>
+              <button type="button" class="tab-btn" data-tab="bag">Mochila</button>
+              <button type="button" class="tab-btn" data-tab="card">Ficha</button>
+              <button type="button" class="tab-btn" data-tab="pc">PC</button>
+            </div>
+            <div class="modal-body" id="modal-body"></div>
+            <div class="modal-foot">
+              <button type="button" class="fr-btn fr-btn-primary btn-sm" id="btn-manual-save">Guardar</button>
+              <button type="button" class="fr-btn fr-btn-ghost btn-sm" id="btn-to-title">Título</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="controls-deck" aria-label="Controles del juego">
+      <div class="dpad" id="dpad" role="group" aria-label="Cruceta de dirección">
+        <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Arriba">▲</button>
+        <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Izquierda">◀</button>
+        <div class="dpad-center" aria-hidden="true"></div>
+        <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Derecha">▶</button>
+        <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Abajo">▼</button>
+      </div>
+
+      <div class="mid-controls">
+        <button type="button" class="pill-btn" id="btn-select-menu">MENÚ</button>
+        <span class="controls-legend">Flechas / Z / X</span>
+      </div>
+
+      <div class="ab-cluster" role="group" aria-label="Botones de acción">
+        <button type="button" class="action-btn btn-b" id="btn-b" aria-label="Botón B cancelar">B</button>
+        <button type="button" class="action-btn btn-a" id="btn-a" aria-label="Botón A aceptar e interactuar">A</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="js/tokens.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -1,0 +1,863 @@
+(function (global) {
+  'use strict';
+
+  const PokeRedondela = global.PokeRedondela || (global.PokeRedondela = {});
+  const { Tokens, Storage, Audio, Data, World, BattleEngine, createRenderer, createUI } = PokeRedondela;
+
+  function bootGame() {
+    const worldCanvas = global.document.getElementById('world-canvas');
+    const battleCanvas = global.document.getElementById('battle-canvas');
+    const renderer = createRenderer(worldCanvas, battleCanvas);
+    const ui = createUI();
+
+    ui.hydrateStaticSprites();
+
+    const state = {
+      mode: 'title',
+      trainer: null,
+      starterId: null,
+      playerPos: World.getDefaultSpawn(),
+      visualPos: { x: 11, y: 15 },
+      isMoving: false,
+      moveFrom: null,
+      moveTo: null,
+      moveStartMs: 0,
+      stepsSinceEncounter: 0,
+      party: [],
+      pcBox: [],
+      bag: { pokeballs: 10, potions: 3 },
+      badges: [],
+      rivalWins: 0,
+      caughtSpecies: [],
+      flags: {},
+      activeTab: 'party',
+    };
+
+    const heldDirs = [];
+    let dialogueQueue = [];
+    let dialogueActive = false;
+    let dialogueOnDone = null;
+    let dialogueHasChoices = false;
+    let battle = null;
+    let battleBusy = false;
+    let battleWaitResolve = null;
+    let pendingStarterId = null;
+
+    function autoSave(showBanner) {
+      if (!state.trainer || state.party.length === 0) return;
+      const res = Storage.save(state);
+      if (res.ok && showBanner) ui.showToast('💾 Partida guardada');
+    }
+
+    function refreshTitleScreen() {
+      const saved = Storage.load();
+      ui.updateTitleSavePreview(saved);
+      if (saved && saved.trainer) ui.setTheme(saved.trainer.theme);
+      state.mode = 'title';
+      ui.showScreen('title');
+      ui.hideDialogue();
+      ui.closeModal();
+    }
+
+    function loadSavedGame() {
+      const saved = Storage.load();
+      if (!saved) return;
+      state.trainer = saved.trainer;
+      state.starterId = (saved.flags && saved.flags.starterId) || saved.party[0].speciesId;
+      state.playerPos = saved.playerPos || World.getDefaultSpawn();
+      state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
+      state.isMoving = false;
+      state.party = saved.party;
+      state.pcBox = saved.pcBox || [];
+      state.bag = saved.bag || { pokeballs: 10, potions: 3 };
+      state.badges = saved.badges || [];
+      state.rivalWins = saved.rivalWins || 0;
+      state.caughtSpecies = saved.caughtSpecies || state.party.map((p) => p.speciesId);
+      state.flags = saved.flags || {};
+
+      ui.setTheme(state.trainer.theme);
+      ui.updateOverworldHud(state);
+      state.mode = 'overworld';
+      ui.showScreen('overworld');
+      Audio.sfx.confirm();
+      ui.showToast(`¡Bienvenido de nuevo, ${state.trainer.name}!`);
+    }
+
+    function startNewGameFlow() {
+      Audio.sfx.confirm();
+      state.mode = 'trainer';
+      ui.showScreen('trainer');
+    }
+
+    function pickTrainer(trainerId) {
+      const chosen = Data.TRAINERS[trainerId];
+      if (!chosen) return;
+      state.trainer = { ...chosen };
+      ui.setTheme(chosen.theme);
+      Audio.sfx.confirm();
+      pendingStarterId = null;
+      ui.els.starterConfirm.classList.add('hidden');
+      global.document.querySelectorAll('.starter-card').forEach((c) => c.classList.remove('selected'));
+      ui.els.profIntroText.textContent =
+        `¡Hola, ${chosen.name}! Soy el Profesor Viaducto. La Alameda de Redondela rebosa de Pokémon salvajes. ¡Elige tu inicial!`;
+      state.mode = 'starter';
+      ui.showScreen('starter');
+    }
+
+    function previewStarter(starterId) {
+      const sp = Data.SPECIES[starterId];
+      if (!sp) return;
+      pendingStarterId = starterId;
+      Audio.sfx.blip();
+      global.document.querySelectorAll('.starter-card').forEach((c) => {
+        c.classList.toggle('selected', c.dataset.starter === starterId);
+      });
+      ui.els.starterConfirmText.textContent = `¿Elegir a ${sp.name} (tipo ${Data.TYPE_LABELS[sp.types[0]]})?`;
+      ui.els.starterConfirm.classList.remove('hidden');
+    }
+
+    function confirmStarter() {
+      if (!pendingStarterId) return;
+      const starter = Data.createPokemon(pendingStarterId, 5);
+      state.starterId = pendingStarterId;
+      state.party = [starter];
+      state.pcBox = [];
+      state.bag = { pokeballs: 10, potions: 3 };
+      state.badges = [];
+      state.rivalWins = 0;
+      state.caughtSpecies = [starter.speciesId];
+      state.flags = { starterId: pendingStarterId, rosconGift: false };
+      state.playerPos = World.getDefaultSpawn();
+      state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
+      state.isMoving = false;
+      state.stepsSinceEncounter = 0;
+
+      Audio.sfx.levelUp();
+      ui.updateOverworldHud(state);
+      state.mode = 'overworld';
+      ui.showScreen('overworld');
+      autoSave(true);
+
+      openDialogue([
+        {
+          speaker: 'Profesor Viaducto',
+          text: `¡Excelente elección, ${state.trainer.name}! ${starter.name} ya está en tu equipo. También te doy 10 Poké Balls y 3 Pociones.`,
+        },
+        {
+          speaker: 'Profesor Viaducto',
+          text: 'Camina por la hierba alta para entrenar y capturar Pokémon. Si te cansas, cura gratis en el Centro Pokémon al noroeste.',
+        },
+        {
+          speaker: 'Profesor Viaducto',
+          text: 'Cuando estés listo, habla con el Rival junto a la fuente central para luchar por la Medalla Alameda.',
+        },
+      ]);
+    }
+
+    function openDialogue(lines, onDone) {
+      if (!lines || !lines.length) return;
+      dialogueQueue = [...lines];
+      dialogueActive = true;
+      dialogueOnDone = onDone || null;
+      showNextDialogueLine();
+    }
+
+    function showNextDialogueLine() {
+      if (dialogueQueue.length === 0) {
+        dialogueActive = false;
+        dialogueHasChoices = false;
+        ui.hideDialogue();
+        const cb = dialogueOnDone;
+        dialogueOnDone = null;
+        if (cb) cb();
+        return;
+      }
+      const entry = dialogueQueue.shift();
+      dialogueHasChoices = !!(entry.choices && entry.choices.length);
+      ui.showDialogue(entry.speaker || '', entry.text, entry.choices || null);
+    }
+
+    function advanceDialogue() {
+      if (!dialogueActive || dialogueHasChoices) return;
+      Audio.sfx.blip();
+      showNextDialogueLine();
+    }
+
+    function healAtPokeCenter() {
+      state.party.forEach((p) => Data.healPokemon(p));
+      let extraMsg = '¡Tus Pokémon están llenos de energía! ¡Vuelve siempre que quieras!';
+      if ((state.bag.pokeballs || 0) < 5) {
+        state.bag.pokeballs = 5;
+        extraMsg = '¡Equipo curado gratis! Además, te repuse hasta 5 Poké Balls de cortesía.';
+      }
+      Audio.sfx.heal();
+      autoSave(true);
+      openDialogue([
+        { speaker: 'Centro Pokémon', text: '¡Bienvenido al Centro Pokémon de la Alameda! Curamos gratis a tu equipo.' },
+        { speaker: 'Centro Pokémon', text: '♪ Tin, tin, tin-ti-rín... ♪ ' + extraMsg },
+      ]);
+    }
+
+    function interactWithNpc(npc) {
+      const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
+      npc.dir = opposite[state.playerPos.dir] || 'down';
+
+      if (npc.role === 'healer') {
+        healAtPokeCenter();
+        return;
+      }
+
+      if (npc.role === 'professor') {
+        const hasBadge = state.badges.includes('alameda');
+        const msg = hasBadge
+          ? `¡Impresionante, ${state.trainer.name}! Ya tienes la Medalla Alameda y has vencido al rival ${state.rivalWins} ${state.rivalWins === 1 ? 'vez' : 'veces'}. ¡Sigue entrenando!`
+          : `¡Ánimo, ${state.trainer.name}! Llevas ${state.caughtSpecies.length} especies registradas. Entrena en la hierba alta y desafía al Rival en la fuente.`;
+        openDialogue([{ speaker: 'Profesor Viaducto', text: msg }]);
+        return;
+      }
+
+      if (npc.role === 'elder') {
+        openDialogue([
+          { speaker: 'Abuelo Manolo', text: '¡Boas, rapaz! Llevo setenta años sentándome en estos bancos de la Alameda bajo el viaducto de Redondela.' },
+          { speaker: 'Abuelo Manolo', text: 'Te contaré un secreto: entre la hierba alta salen Pidgey, Rattata, Caterpie y Oddish... ¡pero si tienes paciencia aparece un Pikachu raro!' },
+        ]);
+        return;
+      }
+
+      if (npc.role === 'roscon') {
+        if (!state.flags.rosconGift) {
+          state.flags.rosconGift = true;
+          state.bag.pokeballs = (state.bag.pokeballs || 0) + 3;
+          autoSave(false);
+          Audio.sfx.confirm();
+          openDialogue([
+            { speaker: 'Roscón', text: '¡Epa! ¡Soy Roscón, el alma de la Alameda! Nada como un buen paseo por Redondela con tus Pokémon.' },
+            { speaker: 'Roscón', text: '¡Toma 3 Poké Balls de mi parte para que atrapes a todos los que veas en la hierba alta!' },
+          ]);
+        } else {
+          openDialogue([
+            { speaker: 'Roscón', text: '¡Qué pasa, máquina! Si el Rival junto a la fuente se pone chulo, recuerda usar la ventaja de tipos: Agua vence a Fuego, Fuego a Planta y Planta a Agua.' },
+          ]);
+        }
+        return;
+      }
+
+      if (npc.role === 'rival') {
+        const isRematch = state.rivalWins > 0;
+        const intro = isRematch
+          ? `¡Eh, ${state.trainer.name}! He entrenado duro tras nuestra última batalla. ¿Listo para la revancha #${state.rivalWins + 1}? ¡Mi equipo es más fuerte!`
+          : `¡Alto ahí, ${state.trainer.name}! Soy Breogán, guardián de la fuente. ¡Si me vences te entregaré la Medalla Alameda!`;
+
+        openDialogue([
+          {
+            speaker: 'Rival Breogán',
+            text: intro,
+            choices: [
+              {
+                label: isRematch ? '¡Acepto revancha!' : '¡A combatir!',
+                primary: true,
+                onSelect: () => {
+                  ui.hideDialogue();
+                  dialogueActive = false;
+                  dialogueHasChoices = false;
+                  startRivalBattle();
+                },
+              },
+              {
+                label: 'Luego vuelvo',
+                primary: false,
+                onSelect: () => {
+                  ui.hideDialogue();
+                  dialogueActive = false;
+                  dialogueHasChoices = false;
+                  openDialogue([{ speaker: 'Rival Breogán', text: 'Aquí junto a la fuente te espero cuando quieras probar tu nivel.' }]);
+                },
+              },
+            ],
+          },
+        ]);
+      }
+    }
+
+    function handleInteract() {
+      if (state.mode !== 'overworld' || state.isMoving || ui.isModalOpen()) return;
+      if (dialogueActive) {
+        advanceDialogue();
+        return;
+      }
+      const target = World.getInteractionTarget(state.playerPos);
+      if (!target) return;
+
+      Audio.sfx.blip();
+      if (target.kind === 'npc') {
+        interactWithNpc(target.npc);
+      } else if (target.kind === 'pokecenter') {
+        healAtPokeCenter();
+      } else if (target.kind === 'sign') {
+        openDialogue([{ speaker: 'Cartel', text: 'ALAMEDA DE REDONDELA — Norte: Centro Pokémon y Viaducto · Centro: Fuente y Desafío Medalla Alameda · Zonas verdes: Pokémon salvajes Nv. 2-5.' }]);
+      } else if (target.kind === 'fountain') {
+        openDialogue([{ speaker: 'Fuente de la Alameda', text: 'El agua cristalina de la fuente refleja el cielo de Redondela. El Rival espera justo a su lado.' }]);
+      }
+    }
+
+    function tryStartStep(dir, nowMs) {
+      if (state.mode !== 'overworld' || state.isMoving || dialogueActive || ui.isModalOpen()) return;
+      state.playerPos.dir = dir;
+      const vec = World.DIR_VECTORS[dir];
+      const nx = state.playerPos.x + vec.dx;
+      const ny = state.playerPos.y + vec.dy;
+      if (!World.isWalkable(nx, ny)) return;
+
+      state.isMoving = true;
+      state.moveFrom = { x: state.playerPos.x, y: state.playerPos.y };
+      state.moveTo = { x: nx, y: ny };
+      state.moveStartMs = nowMs;
+    }
+
+    function finishStep() {
+      state.playerPos.x = state.moveTo.x;
+      state.playerPos.y = state.moveTo.y;
+      state.visualPos.x = state.playerPos.x;
+      state.visualPos.y = state.playerPos.y;
+      state.isMoving = false;
+      state.stepsSinceEncounter += 1;
+
+      if (World.isTallGrass(state.playerPos.x, state.playerPos.y)) {
+        const ready = state.stepsSinceEncounter >= Tokens.timing.encounterCooldownSteps;
+        if (ready && Math.random() < 0.19) {
+          state.stepsSinceEncounter = 0;
+          heldDirs.length = 0;
+          startWildBattle();
+        }
+      }
+    }
+    function waitBattleTap(ms) {
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          battleWaitResolve = null;
+          resolve();
+        };
+        battleWaitResolve = finish;
+        global.setTimeout(finish, ms || 1050);
+      });
+    }
+
+    async function sayBattle(text, ms) {
+      ui.setBattlePanelView('message', text, true);
+      await waitBattleTap(ms || 1100);
+    }
+
+    function findFirstHealthyIndex(list) {
+      return list.findIndex((p) => p.hp > 0);
+    }
+
+    function startWildBattle() {
+      const firstIdx = findFirstHealthyIndex(state.party);
+      if (firstIdx < 0) return;
+      const wild = Data.rollWildEncounter();
+      beginBattle({ isTrainer: false, trainerTitle: '', enemyParty: [wild], playerIdx: firstIdx });
+    }
+
+    function startRivalBattle() {
+      const firstIdx = findFirstHealthyIndex(state.party);
+      if (firstIdx < 0) {
+        openDialogue([{ speaker: 'Aviso', text: 'Todos tus Pokémon están debilitados. ¡Cúralos en el Centro Pokémon!' }]);
+        return;
+      }
+      const rivalTeam = Data.buildRivalTeam(state.starterId || 'bulbasaur', state.rivalWins);
+      beginBattle({ isTrainer: true, trainerTitle: 'Rival Breogán', enemyParty: rivalTeam, playerIdx: firstIdx });
+    }
+
+    async function beginBattle(cfg) {
+      Audio.sfx.encounter();
+      battleBusy = true;
+      battle = {
+        isTrainer: cfg.isTrainer,
+        trainerTitle: cfg.trainerTitle,
+        enemyParty: cfg.enemyParty,
+        enemyIdx: 0,
+        enemyActive: cfg.enemyParty[0],
+        playerIdx: cfg.playerIdx,
+        playerActive: state.party[cfg.playerIdx],
+        playerStages: BattleEngine.createStages(),
+        enemyStages: BattleEngine.createStages(),
+        anim: {},
+      };
+
+      state.mode = 'battle';
+      ui.showScreen('battle');
+      ui.renderBattleHud(battle);
+
+      if (battle.isTrainer) {
+        await sayBattle(`¡${battle.trainerTitle} te desafía! Sacó a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level}).`, 1350);
+      } else {
+        const rareNote = battle.enemyActive.speciesId === 'pikachu' ? ' ¡Es rarísimo!' : '';
+        await sayBattle(`¡Un ${battle.enemyActive.name} salvaje (Nv.${battle.enemyActive.level}) apareció!${rareNote}`, 1250);
+      }
+
+      await sayBattle(`¡Adelante, ${battle.playerActive.name}!`, 900);
+      showBattleRootMenu();
+    }
+
+    function showBattleRootMenu() {
+      battleBusy = false;
+      ui.renderBattleHud(battle);
+      ui.setBattlePanelView('root', `¿Qué debería hacer ${battle.playerActive.name}?`, false);
+    }
+
+    async function playMoveEvents(events, attackerSide) {
+      for (const ev of events) {
+        if (ev.type === 'message') {
+          await sayBattle(ev.text, 980);
+        } else if (ev.type === 'damage') {
+          const now = global.performance.now();
+          if (attackerSide === 'player') {
+            battle.anim.playerLungeUntil = now + 220;
+            battle.anim.enemyHitUntil = now + 420;
+          } else {
+            battle.anim.enemyLungeUntil = now + 220;
+            battle.anim.playerHitUntil = now + 420;
+          }
+          if (ev.typeMult >= 2) Audio.sfx.superHit();
+          else Audio.sfx.hit();
+          ui.renderBattleHud(battle);
+          await waitBattleTap(460);
+        } else if (ev.type === 'heal' || ev.type === 'status') {
+          ui.renderBattleHud(battle);
+        }
+      }
+    }
+
+    async function handleEnemyFainted() {
+      const defeated = battle.enemyActive;
+      await sayBattle(`¡${defeated.name} enemigo se debilitó!`, 1050);
+
+      const expGain = BattleEngine.calculateExpGain(defeated, battle.isTrainer);
+      const prevLv = battle.playerActive.level;
+      const expLogs = BattleEngine.applyExpAndLevelUp(battle.playerActive, expGain);
+      ui.renderBattleHud(battle);
+
+      for (const line of expLogs) {
+        if (line.includes('subió al nivel') || line.includes('evolucionó')) Audio.sfx.levelUp();
+        await sayBattle(line, 1150);
+        ui.renderBattleHud(battle);
+      }
+
+      if (battle.playerActive.level > prevLv && !state.caughtSpecies.includes(battle.playerActive.speciesId)) {
+        state.caughtSpecies.push(battle.playerActive.speciesId);
+      }
+
+      const nextEnemyIdx = battle.enemyParty.findIndex((m) => m.hp > 0);
+      if (nextEnemyIdx >= 0) {
+        battle.enemyIdx = nextEnemyIdx;
+        battle.enemyActive = battle.enemyParty[nextEnemyIdx];
+        battle.enemyStages = BattleEngine.createStages();
+        ui.renderBattleHud(battle);
+        await sayBattle(`¡${battle.trainerTitle} envió a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level})!`, 1200);
+        return false;
+      }
+
+      Audio.sfx.victory();
+      if (battle.isTrainer) {
+        state.rivalWins += 1;
+        state.bag.pokeballs = (state.bag.pokeballs || 0) + 3;
+        state.bag.potions = (state.bag.potions || 0) + 2;
+        if (!state.badges.includes('alameda')) {
+          state.badges.push('alameda');
+          await sayBattle(`¡Derrotaste a ${battle.trainerTitle}! ¡Has ganado la MEDALLA ALAMEDA!`, 1600);
+        } else {
+          await sayBattle(`¡Victoria en la revancha #${state.rivalWins}! ${battle.trainerTitle} promete volver aún más fuerte.`, 1500);
+        }
+        await sayBattle('¡Recibiste 3 Poké Balls y 2 Pociones como premio!', 1250);
+      } else {
+        await sayBattle('¡Has ganado el combate!', 1000);
+      }
+
+      endBattle('win');
+      return true;
+    }
+
+    async function handlePlayerFainted() {
+      await sayBattle(`¡${battle.playerActive.name} se debilitó!`, 1100);
+      const nextHealthy = findFirstHealthyIndex(state.party);
+      if (nextHealthy < 0) {
+        await sayBattle('¡No te quedan Pokémon! Corriste al Centro Pokémon de la Alameda...', 1450);
+        state.party.forEach((p) => Data.healPokemon(p));
+        state.playerPos = World.getPokeCenterRespawn();
+        state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
+        Audio.sfx.heal();
+        endBattle('loss');
+        return true;
+      }
+
+      battleBusy = false;
+      ui.renderBattleParty(state.party, battle.playerIdx, true, async (idx) => {
+        battleBusy = true;
+        battle.playerIdx = idx;
+        battle.playerActive = state.party[idx];
+        battle.playerStages = BattleEngine.createStages();
+        ui.renderBattleHud(battle);
+        await sayBattle(`¡Ve, ${battle.playerActive.name}!`, 950);
+        showBattleRootMenu();
+      });
+      ui.setBattlePanelView('party', '', false);
+      return true;
+    }
+
+    async function executeTurnWithMove(moveIdx) {
+      if (battleBusy) return;
+      battleBusy = true;
+
+      const playerMove = battle.playerActive.moves[moveIdx];
+      const enemyMove = BattleEngine.chooseEnemyMove(battle.enemyActive, battle.playerActive);
+      const first = BattleEngine.determineFirstActor(
+        battle.playerActive, battle.enemyActive, playerMove, enemyMove, battle.playerStages, battle.enemyStages
+      );
+
+      if (first === 'player') {
+        const pEv = BattleEngine.executeMove(battle.playerActive, battle.enemyActive, playerMove, battle.playerStages, battle.enemyStages);
+        await playMoveEvents(pEv, 'player');
+        if (battle.enemyActive.hp <= 0) {
+          const ended = await handleEnemyFainted();
+          if (!ended) showBattleRootMenu();
+          return;
+        }
+        const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
+        await playMoveEvents(eEv, 'enemy');
+        if (battle.playerActive.hp <= 0) {
+          await handlePlayerFainted();
+          return;
+        }
+      } else {
+        const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
+        await playMoveEvents(eEv, 'enemy');
+        if (battle.playerActive.hp <= 0) {
+          await handlePlayerFainted();
+          return;
+        }
+        const pEv = BattleEngine.executeMove(battle.playerActive, battle.enemyActive, playerMove, battle.playerStages, battle.enemyStages);
+        await playMoveEvents(pEv, 'player');
+        if (battle.enemyActive.hp <= 0) {
+          const ended = await handleEnemyFainted();
+          if (!ended) showBattleRootMenu();
+          return;
+        }
+      }
+
+      showBattleRootMenu();
+    }
+
+    async function enemyFreeTurn() {
+      const enemyMove = BattleEngine.chooseEnemyMove(battle.enemyActive, battle.playerActive);
+      const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
+      await playMoveEvents(eEv, 'enemy');
+      if (battle.playerActive.hp <= 0) {
+        await handlePlayerFainted();
+        return;
+      }
+      showBattleRootMenu();
+    }
+
+    async function useBattleItem(itemId) {
+      if (battleBusy) return;
+      if (itemId === 'pokeballs') {
+        if (battle.isTrainer) {
+          battleBusy = true;
+          await sayBattle('¡No puedes capturar el Pokémon de otro entrenador!', 1150);
+          showBattleRootMenu();
+          return;
+        }
+        if ((state.bag.pokeballs || 0) <= 0) return;
+        battleBusy = true;
+        state.bag.pokeballs -= 1;
+        Audio.sfx.pokeball();
+        battle.anim.pokeball = { x: 222, y: 42, shaking: true };
+        await sayBattle(`¡${state.trainer.name} lanzó una Poké Ball!`, 950);
+
+        const result = BattleEngine.rollCatchAttempt(battle.enemyActive);
+        for (let i = 1; i <= result.shakes; i++) {
+          Audio.sfx.blip();
+          await sayBattle('.'.repeat(i * 2) + ' ¡La Poké Ball se agita!', 680);
+        }
+
+        if (result.caught) {
+          battle.anim.pokeball.shaking = false;
+          Audio.sfx.catchSuccess();
+          const caughtMon = battle.enemyActive;
+          if (!state.caughtSpecies.includes(caughtMon.speciesId)) state.caughtSpecies.push(caughtMon.speciesId);
+          if (state.party.length < 6) {
+            state.party.push(caughtMon);
+            await sayBattle(`¡Ya está! ¡${caughtMon.name} fue capturado y se unió a tu equipo!`, 1450);
+          } else {
+            state.pcBox.push(caughtMon);
+            await sayBattle(`¡Ya está! ¡${caughtMon.name} fue capturado y enviado al PC de Redondela!`, 1450);
+          }
+          endBattle('caught');
+          return;
+        }
+
+        battle.anim.pokeball = null;
+        await sayBattle(`¡Oh no! ¡${battle.enemyActive.name} escapó de la Poké Ball!`, 1050);
+        await enemyFreeTurn();
+        return;
+      }
+
+      if (itemId === 'potions') {
+        if ((state.bag.potions || 0) <= 0) return;
+        battleBusy = true;
+        if (battle.playerActive.hp >= battle.playerActive.maxHp) {
+          await sayBattle(`¡${battle.playerActive.name} ya tiene los PS al máximo!`, 950);
+          showBattleRootMenu();
+          return;
+        }
+        state.bag.potions -= 1;
+        const healAmt = Math.min(20, battle.playerActive.maxHp - battle.playerActive.hp);
+        battle.playerActive.hp += healAmt;
+        Audio.sfx.heal();
+        ui.renderBattleHud(battle);
+        await sayBattle(`¡Usaste una Poción! ${battle.playerActive.name} recuperó ${healAmt} PS.`, 1100);
+        await enemyFreeTurn();
+      }
+    }
+
+    async function switchBattlePokemon(idx) {
+      if (battleBusy || idx === battle.playerIdx || state.party[idx].hp <= 0) return;
+      battleBusy = true;
+      battle.playerIdx = idx;
+      battle.playerActive = state.party[idx];
+      battle.playerStages = BattleEngine.createStages();
+      ui.renderBattleHud(battle);
+      await sayBattle(`¡Adelante, ${battle.playerActive.name}!`, 950);
+      await enemyFreeTurn();
+    }
+
+    async function attemptRun() {
+      if (battleBusy) return;
+      battleBusy = true;
+      if (battle.isTrainer) {
+        await sayBattle('¡No puedes huir de un combate contra un entrenador!', 1150);
+        showBattleRootMenu();
+        return;
+      }
+      Audio.sfx.cancel();
+      await sayBattle('¡Escapaste sin problemas!', 900);
+      endBattle('run');
+    }
+
+    function endBattle() {
+      battle = null;
+      battleBusy = false;
+      state.mode = 'overworld';
+      ui.showScreen('overworld');
+      ui.updateOverworldHud(state);
+      autoSave(true);
+    }
+
+    const modalHandlers = {
+      onMakeLead(idx) {
+        if (idx <= 0 || idx >= state.party.length) return;
+        const picked = state.party.splice(idx, 1)[0];
+        state.party.unshift(picked);
+        Audio.sfx.confirm();
+        autoSave(false);
+        ui.renderMenuTab('party', state, modalHandlers);
+      },
+      onUsePotionOverworld(idx) {
+        const mon = state.party[idx];
+        if (!mon || mon.hp >= mon.maxHp || (state.bag.potions || 0) <= 0) return;
+        state.bag.potions -= 1;
+        mon.hp = Math.min(mon.maxHp, mon.hp + 20);
+        Audio.sfx.heal();
+        autoSave(false);
+        ui.renderMenuTab('party', state, modalHandlers);
+      },
+      onWithdrawFromPc(pcIdx) {
+        const mon = state.pcBox[pcIdx];
+        if (!mon) return;
+        state.pcBox.splice(pcIdx, 1);
+        if (state.party.length < 6) {
+          state.party.push(mon);
+        } else {
+          const swapped = state.party.pop();
+          state.party.push(mon);
+          state.pcBox.push(swapped);
+        }
+        Audio.sfx.confirm();
+        autoSave(false);
+        ui.renderMenuTab('pc', state, modalHandlers);
+      },
+    };
+
+    function toggleMenu() {
+      if (state.mode !== 'overworld' || dialogueActive) return;
+      if (ui.isModalOpen()) {
+        ui.closeModal();
+        Audio.sfx.cancel();
+        return;
+      }
+      Audio.sfx.blip();
+      ui.openModal();
+      ui.renderMenuTab(state.activeTab, state, modalHandlers);
+    }
+
+    ui.els.btnContinue.addEventListener('click', loadSavedGame);
+    ui.els.btnNewGame.addEventListener('click', () => {
+      if (Storage.hasSave()) {
+        const ok = global.confirm('Ya existe una partida guardada. ¿Empezar una nueva partida?');
+        if (!ok) return;
+      }
+      startNewGameFlow();
+    });
+    ui.els.btnBackTitle.addEventListener('click', () => {
+      Audio.sfx.cancel();
+      refreshTitleScreen();
+    });
+
+    global.document.querySelectorAll('.trainer-card').forEach((btn) => {
+      btn.addEventListener('click', () => pickTrainer(btn.dataset.trainer));
+    });
+    global.document.querySelectorAll('.starter-card').forEach((btn) => {
+      btn.addEventListener('click', () => previewStarter(btn.dataset.starter));
+    });
+    ui.els.btnConfirmStarter.addEventListener('click', confirmStarter);
+    ui.els.btnCancelStarter.addEventListener('click', () => {
+      Audio.sfx.cancel();
+      pendingStarterId = null;
+      ui.els.starterConfirm.classList.add('hidden');
+      global.document.querySelectorAll('.starter-card').forEach((c) => c.classList.remove('selected'));
+    });
+
+    ui.els.dialogueBox.addEventListener('click', advanceDialogue);
+    ui.els.battleMsgBox.addEventListener('click', () => { if (battleWaitResolve) battleWaitResolve(); });
+
+    ui.els.battleMenuRoot.querySelectorAll('.b-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (battleBusy || !battle) return;
+        const action = btn.dataset.action;
+        Audio.sfx.blip();
+        if (action === 'fight') {
+          ui.renderBattleMoves(battle.playerActive, executeTurnWithMove);
+          ui.setBattlePanelView('moves', '', false);
+        } else if (action === 'bag') {
+          ui.renderBattleBag(state.bag, battle.isTrainer, useBattleItem);
+          ui.setBattlePanelView('bag', '', false);
+        } else if (action === 'party') {
+          ui.renderBattleParty(state.party, battle.playerIdx, false, switchBattlePokemon);
+          ui.setBattlePanelView('party', '', false);
+        } else if (action === 'run') {
+          attemptRun();
+        }
+      });
+    });
+
+    [ui.els.btnMovesBack, ui.els.btnBagBack, ui.els.btnPartyBack].forEach((b) => {
+      b.addEventListener('click', () => {
+        if (battleBusy || !battle) return;
+        Audio.sfx.cancel();
+        showBattleRootMenu();
+      });
+    });
+
+    ui.els.btnSound.addEventListener('click', () => {
+      const muted = Audio.toggleMute();
+      ui.els.btnSound.textContent = muted ? '🔇' : '🔊';
+    });
+
+    ui.els.btnMenuTop.addEventListener('click', toggleMenu);
+    ui.els.btnSelectMenu.addEventListener('click', toggleMenu);
+    ui.els.btnCloseModal.addEventListener('click', () => { ui.closeModal(); Audio.sfx.cancel(); });
+    ui.els.modalTabs.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        Audio.sfx.blip();
+        ui.renderMenuTab(state.activeTab, state, modalHandlers);
+      });
+    });
+    ui.els.btnManualSave.addEventListener('click', () => { Audio.sfx.confirm(); autoSave(true); });
+    ui.els.btnToTitle.addEventListener('click', () => { autoSave(false); Audio.sfx.cancel(); refreshTitleScreen(); });
+
+    function pushDir(dir) { if (!heldDirs.includes(dir)) heldDirs.unshift(dir); }
+    function releaseDir(dir) { const i = heldDirs.indexOf(dir); if (i >= 0) heldDirs.splice(i, 1); }
+
+    global.document.querySelectorAll('.dpad-btn').forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const onDown = (e) => { e.preventDefault(); btn.classList.add('active'); pushDir(dir); };
+      const onUp = (e) => { e.preventDefault(); btn.classList.remove('active'); releaseDir(dir); };
+      btn.addEventListener('pointerdown', onDown);
+      btn.addEventListener('pointerup', onUp);
+      btn.addEventListener('pointercancel', onUp);
+      btn.addEventListener('pointerleave', onUp);
+    });
+
+    function triggerA() {
+      if (state.mode === 'title') {
+        if (Storage.hasSave()) loadSavedGame();
+        else startNewGameFlow();
+        return;
+      }
+      if (state.mode === 'overworld') { handleInteract(); return; }
+      if (state.mode === 'battle' && battleWaitResolve) battleWaitResolve();
+    }
+
+    function triggerB() {
+      if (ui.isModalOpen()) { ui.closeModal(); Audio.sfx.cancel(); return; }
+      if (state.mode === 'overworld' && dialogueActive) { advanceDialogue(); return; }
+      if (state.mode === 'battle' && !battleBusy && battle) { Audio.sfx.cancel(); showBattleRootMenu(); }
+    }
+
+    global.document.getElementById('btn-a').addEventListener('click', triggerA);
+    global.document.getElementById('btn-b').addEventListener('click', triggerB);
+
+    const keyToDir = {
+      ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+      ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    };
+
+    global.addEventListener('keydown', (e) => {
+      const dir = keyToDir[e.code];
+      if (dir) { e.preventDefault(); pushDir(dir); return; }
+      if (e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'Space') {
+        if (state.mode === 'overworld' || state.mode === 'battle') { e.preventDefault(); triggerA(); }
+        return;
+      }
+      if (e.code === 'Escape' || e.code === 'KeyX' || e.code === 'Backspace') {
+        e.preventDefault(); triggerB(); return;
+      }
+      if (e.code === 'KeyM') { e.preventDefault(); toggleMenu(); }
+    });
+
+    global.addEventListener('keyup', (e) => {
+      const dir = keyToDir[e.code];
+      if (dir) releaseDir(dir);
+    });
+    global.addEventListener('blur', () => { heldDirs.length = 0; });
+
+    function frame(nowMs) {
+      if (state.mode === 'overworld') {
+        if (state.isMoving) {
+          const t = Math.min(1, (nowMs - state.moveStartMs) / Tokens.timing.stepDurationMs);
+          state.visualPos.x = state.moveFrom.x + (state.moveTo.x - state.moveFrom.x) * t;
+          state.visualPos.y = state.moveFrom.y + (state.moveTo.y - state.moveFrom.y) * t;
+          if (t >= 1) finishStep();
+        }
+        if (!state.isMoving && heldDirs.length > 0) tryStartStep(heldDirs[0], nowMs);
+        renderer.renderOverworld(state, nowMs);
+      } else if (state.mode === 'battle' && battle) {
+        renderer.renderBattle(battle, nowMs);
+      }
+      global.requestAnimationFrame(frame);
+    }
+
+    refreshTitleScreen();
+    global.requestAnimationFrame(frame);
+  }
+
+  if (global.document.readyState === 'loading') {
+    global.document.addEventListener('DOMContentLoaded', bootGame);
+  } else {
+    bootGame();
+  }
+})(window);

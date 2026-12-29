@@ -1,0 +1,214 @@
+(function (global) {
+  'use strict';
+
+  const PokeRedondela = global.PokeRedondela || (global.PokeRedondela = {});
+  const Data = PokeRedondela.Data;
+
+  function createStages() {
+    return { atk: 0, def: 0, spd: 0 };
+  }
+
+  function stageMultiplier(stage) {
+    const clamped = Math.max(-6, Math.min(6, stage || 0));
+    return clamped >= 0 ? (2 + clamped) / 2 : 2 / (2 - clamped);
+  }
+
+  function computeDamage(attacker, defender, moveDef, atkStages, defStages) {
+    const effectiveAtk = attacker.atk * stageMultiplier(atkStages.atk);
+    const effectiveDef = Math.max(1, defender.def * stageMultiplier(defStages.def));
+    const levelFactor = (2 * attacker.level) / 5 + 2;
+    let base = ((levelFactor * moveDef.power * (effectiveAtk / effectiveDef)) / 50) + 2;
+
+    const stab = attacker.types.includes(moveDef.type) ? 1.5 : 1;
+    const typeMult = Data.getTypeEffectiveness(moveDef.type, defender.types);
+    const rand = 0.88 + Math.random() * 0.12;
+    const damage = typeMult === 0 ? 0 : Math.max(1, Math.floor(base * stab * typeMult * rand));
+
+    return { damage, typeMult, stab };
+  }
+
+  function executeMove(attacker, defender, moveSlot, atkStages, defStages) {
+    const moveDef = Data.MOVES[moveSlot.id];
+    const events = [];
+
+    if (!moveDef) return events;
+
+    if (attacker.status === 'par' && Math.random() < 0.25) {
+      events.push({ type: 'message', text: `${attacker.name} está paralizado y no se puede mover.` });
+      return events;
+    }
+
+    if (moveSlot.pp > 0) moveSlot.pp -= 1;
+    events.push({ type: 'message', text: `¡${attacker.name} usó ${moveDef.name}!` });
+
+    if (Math.random() * 100 > moveDef.accuracy) {
+      events.push({ type: 'message', text: `¡El ataque de ${attacker.name} falló!` });
+      return events;
+    }
+
+    if (moveDef.category === 'status') {
+      if (moveDef.statusEffect === 'par') {
+        if (defender.status) {
+          events.push({ type: 'message', text: `Pero ${defender.name} ya sufre un problema de estado.` });
+        } else {
+          defender.status = 'par';
+          events.push({ type: 'status', target: defender, status: 'par' });
+          events.push({ type: 'message', text: `¡${defender.name} ha quedado paralizado!` });
+        }
+        return events;
+      }
+
+      if (moveDef.targetStat) {
+        const { target, stat, delta } = moveDef.targetStat;
+        const stages = target === 'self' ? atkStages : defStages;
+        const subject = target === 'self' ? attacker : defender;
+        const prev = stages[stat];
+        stages[stat] = Math.max(-6, Math.min(6, prev + delta));
+        const statLabel = stat === 'atk' ? 'Ataque' : stat === 'def' ? 'Defensa' : 'Velocidad';
+        if (stages[stat] === prev) {
+          events.push({ type: 'message', text: `¡El ${statLabel} de ${subject.name} no puede cambiar más!` });
+        } else {
+          const verb = delta > 0 ? 'subió' : 'bajó';
+          events.push({ type: 'message', text: `¡${statLabel} de ${subject.name} ${verb}!` });
+        }
+      }
+      return events;
+    }
+
+    const { damage, typeMult } = computeDamage(attacker, defender, moveDef, atkStages, defStages);
+    defender.hp = Math.max(0, defender.hp - damage);
+    events.push({ type: 'damage', target: defender, amount: damage, typeMult });
+
+    if (typeMult >= 2) {
+      events.push({ type: 'message', text: '¡Es muy eficaz!' });
+    } else if (typeMult > 0 && typeMult < 1) {
+      events.push({ type: 'message', text: 'No es muy eficaz...' });
+    } else if (typeMult === 0) {
+      events.push({ type: 'message', text: 'No afecta al rival...' });
+    }
+
+    if (moveDef.drain && damage > 0 && attacker.hp > 0) {
+      const heal = Math.max(1, Math.floor(damage * moveDef.drain));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+      events.push({ type: 'heal', target: attacker, amount: heal });
+      events.push({ type: 'message', text: `¡${attacker.name} absorbió energía!` });
+    }
+
+    if (defender.hp > 0 && moveDef.paralyzeChance && !defender.status && Math.random() < moveDef.paralyzeChance) {
+      defender.status = 'par';
+      events.push({ type: 'status', target: defender, status: 'par' });
+      events.push({ type: 'message', text: `¡${defender.name} ha quedado paralizado!` });
+    }
+
+    if (defender.hp > 0 && moveDef.statDrop && Math.random() < moveDef.statDrop.chance) {
+      const st = moveDef.statDrop.stat;
+      defStages[st] = Math.max(-6, defStages[st] - 1);
+      events.push({ type: 'message', text: `¡Bajó la Velocidad de ${defender.name}!` });
+    }
+
+    return events;
+  }
+
+  function chooseEnemyMove(enemy, player) {
+    const usable = enemy.moves.filter((m) => m.pp > 0);
+    if (usable.length === 0) return enemy.moves[0];
+
+    let best = usable[0];
+    let bestScore = -1;
+    for (const slot of usable) {
+      const def = Data.MOVES[slot.id];
+      let score = 20 + Math.random() * 25;
+      if (def.category === 'damage') {
+        const eff = Data.getTypeEffectiveness(def.type, player.types);
+        score += def.power * eff * (enemy.types.includes(def.type) ? 1.3 : 1);
+      } else if (def.statusEffect === 'par' && !player.status) {
+        score += 42;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = slot;
+      }
+    }
+    return best;
+  }
+
+  function calculateExpGain(defeated, isTrainer) {
+    const sp = Data.SPECIES[defeated.speciesId] || { baseExp: 60 };
+    const trainerBonus = isTrainer ? 1.4 : 1.0;
+    return Math.max(12, Math.floor((sp.baseExp * defeated.level * trainerBonus) / 4.2));
+  }
+
+  function applyExpAndLevelUp(pokemon, expGain) {
+    const logs = [];
+    pokemon.exp += expGain;
+    logs.push(`¡${pokemon.name} ganó ${expGain} puntos de experiencia!`);
+
+    while (pokemon.exp >= pokemon.nextLevelExp && pokemon.level < 100) {
+      pokemon.level += 1;
+      const oldMaxHp = pokemon.maxHp;
+      const stats = Data.calcStats(pokemon.speciesId, pokemon.level);
+      pokemon.maxHp = stats.maxHp;
+      pokemon.hp = Math.min(pokemon.maxHp, pokemon.hp + Math.max(1, stats.maxHp - oldMaxHp));
+      pokemon.atk = stats.atk;
+      pokemon.def = stats.def;
+      pokemon.spd = stats.spd;
+      pokemon.nextLevelExp = Data.expForLevel(pokemon.level + 1);
+      logs.push(`¡${pokemon.name} subió al nivel ${pokemon.level}!`);
+
+      const sp = Data.SPECIES[pokemon.speciesId];
+      if (sp && sp.evolvesTo && sp.evolveLevel && pokemon.level >= sp.evolveLevel) {
+        const nextSp = Data.SPECIES[sp.evolvesTo];
+        const prevName = pokemon.name;
+        pokemon.speciesId = nextSp.id;
+        pokemon.name = nextSp.name;
+        pokemon.types = [...nextSp.types];
+        const evoStats = Data.calcStats(nextSp.id, pokemon.level);
+        pokemon.maxHp = evoStats.maxHp;
+        pokemon.hp = pokemon.maxHp;
+        pokemon.atk = evoStats.atk;
+        pokemon.def = evoStats.def;
+        pokemon.spd = evoStats.spd;
+        pokemon.moves = nextSp.moves.map((mId) => ({
+          id: mId,
+          pp: Data.MOVES[mId].maxPp,
+          maxPp: Data.MOVES[mId].maxPp,
+        }));
+        logs.push(`¡Qué sorpresa! ¡${prevName} evolucionó a ${nextSp.name}!`);
+      }
+    }
+
+    return logs;
+  }
+
+  function rollCatchAttempt(wildPokemon) {
+    const sp = Data.SPECIES[wildPokemon.speciesId] || { catchRate: 150 };
+    const hpRatio = wildPokemon.hp / Math.max(1, wildPokemon.maxHp);
+    const statusBonus = wildPokemon.status ? 1.35 : 1.0;
+    const baseProb = ((3 - 2 * hpRatio) / 3) * (sp.catchRate / 255) * statusBonus;
+    const catchProb = Math.max(0.18, Math.min(0.95, baseProb * 1.15));
+    const caught = Math.random() < catchProb;
+    const shakes = caught ? 3 : Math.max(1, Math.min(3, Math.floor(Math.random() * 3) + 1));
+    return { caught, shakes };
+  }
+
+  function determineFirstActor(playerMon, enemyMon, playerMove, enemyMove, pStages, eStages) {
+    const pPrio = (Data.MOVES[playerMove.id] && Data.MOVES[playerMove.id].priority) || 0;
+    const ePrio = (Data.MOVES[enemyMove.id] && Data.MOVES[enemyMove.id].priority) || 0;
+    if (pPrio !== ePrio) return pPrio > ePrio ? 'player' : 'enemy';
+
+    const pSpd = playerMon.spd * stageMultiplier(pStages.spd) * (playerMon.status === 'par' ? 0.5 : 1);
+    const eSpd = enemyMon.spd * stageMultiplier(eStages.spd) * (enemyMon.status === 'par' ? 0.5 : 1);
+    if (pSpd === eSpd) return Math.random() < 0.5 ? 'player' : 'enemy';
+    return pSpd > eSpd ? 'player' : 'enemy';
+  }
+
+  PokeRedondela.BattleEngine = Object.freeze({
+    createStages,
+    executeMove,
+    chooseEnemyMove,
+    calculateExpGain,
+    applyExpAndLevelUp,
+    rollCatchAttempt,
+    determineFirstActor,
+  });
+})(window);
