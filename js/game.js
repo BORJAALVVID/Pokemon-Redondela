@@ -604,7 +604,8 @@
           state.badges.push('alameda');
           await sayBattle(`¡Derrotaste a ${battle.trainerTitle}! ¡Has ganado la MEDALLA ALAMEDA!`, 1600);
         } else {
-          await sayBattle(`¡Victoria en la revancha #${state.rivalWins}! ${battle.trainerTitle} promete volver aún más fuerte.`, 1500);
+          await sayBattle(`¡Victoria en la revancha #${state.rivalWins}!`, 1300);
+          await sayBattle(`${battle.trainerTitle} promete volver aún más fuerte.`, 1500);
         }
         await sayBattle('¡Recibiste 3 Poké Balls y 2 Pociones como premio!', 1250);
       } else {
@@ -622,7 +623,8 @@
       await sayBattle(`¡${battle.playerActive.name} se debilitó!`, 1100);
       const nextHealthy = findFirstHealthyIndex(state.party);
       if (nextHealthy < 0) {
-        await sayBattle('¡No te quedan Pokémon! Corriste al Centro Pokémon de la Alameda...', 1450);
+        await sayBattle('¡No te quedan Pokémon!', 1200);
+        await sayBattle('Corriste al Centro Pokémon de la Alameda...', 1450);
         state.party.forEach((p) => Data.healPokemon(p));
         state.playerPos = World.getPokeCenterRespawn();
         state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
@@ -731,7 +733,8 @@
             await sayBattle(`¡Ya está! ¡${caughtMon.name} fue capturado y se unió a tu equipo!`, 1450);
           } else {
             state.pcBox.push(caughtMon);
-            await sayBattle(`¡Ya está! ¡${caughtMon.name} fue capturado y enviado al PC de Redondela!`, 1450);
+            await sayBattle(`¡Ya está! ¡${caughtMon.name} fue capturado!`, 1450);
+            await sayBattle('¡Fue enviado al PC de Redondela!', 1200);
           }
           endBattle('caught');
           return;
@@ -1013,9 +1016,15 @@
     global.requestAnimationFrame(frame);
   }
 
+  // Sprites are embedded PNG data: wait for them before booting, so the
+  // first frame never shows placeholder boxes.
+  function bootWhenReady() {
+    PokeRedondela.Sprites.loadAll().then(bootGame);
+  }
+
   if (global.document.readyState === 'loading') {
-    global.document.addEventListener('DOMContentLoaded', bootGame);
+    global.document.addEventListener('DOMContentLoaded', bootWhenReady);
   } else {
-    bootGame();
+    bootWhenReady();
   }
 })(window);

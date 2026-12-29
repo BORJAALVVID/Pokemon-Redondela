@@ -1144,12 +1144,11 @@
       oCtx.font = 'bold 8px monospace';
       oCtx.fillText('POKÉ', signX + 10, signY + 9);
 
-      // Characters are drawn from the full 32×32 art at 24×24 (1.5 tiles),
-      // bottom-aligned to their tile: the 16×16 downsample erased the
-      // faces, so the map now shows the detailed art directly. The 24 px
-      // sprite overhangs 4 px to each side and 8 px above its tile.
+      // Characters are real PNG sprites (48×60 art, drawn at 24×30 =
+      // an exact 2:1), bottom-aligned to their tile: the sprite overhangs
+      // 4 px to each side and 14 px above its tile, like FireRed.
       const CHAR_W = 24;
-      const CHAR_H = 24;
+      const CHAR_H = 30;
 
       // Entities sorted by Y for crisp depth overlap
       const entities = World.NPCS.map((npc) => ({
@@ -1159,7 +1158,10 @@
           const vy = npc.vy !== undefined ? npc.vy : npc.y;
           const sp = Sprites.getCharacterCanvasBig(npc.sprite, npc.dir, npc.stepFrame || 0);
           const dx = Math.round(vx * s - camX) - 4;
-          const dy = Math.round(vy * s - camY) - 10;
+          const dy = Math.round(vy * s - camY) - 14;
+          // Ground shadow under the character's feet.
+          oCtx.fillStyle = Col.shadow;
+          oCtx.fillRect(dx + 4, dy + CHAR_H - 2, CHAR_W - 8, 2);
           oCtx.drawImage(sp, dx, dy, CHAR_W, CHAR_H);
 
           // "!" reaction when the player talks to this NPC (FireRed).
@@ -1195,7 +1197,11 @@
         draw: () => {
           const role = (state.trainer && state.trainer.id) || 'kino';
           const sp = Sprites.getCharacterCanvasBig(role, state.playerPos.dir, state.stepFrame || 0);
-          oCtx.drawImage(sp, Math.round(px - camX) - 4 + bumpDX, Math.round(py - camY) - 10 + bumpDY, CHAR_W, CHAR_H);
+          const pdx = Math.round(px - camX) - 4 + bumpDX;
+          const pdy = Math.round(py - camY) - 14 + bumpDY;
+          oCtx.fillStyle = Col.shadow;
+          oCtx.fillRect(pdx + 4, pdy + CHAR_H - 2, CHAR_W - 8, 2);
+          oCtx.drawImage(sp, pdx, pdy, CHAR_W, CHAR_H);
         },
       });
 
@@ -1215,8 +1221,10 @@
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
     // Layout (FireRed): sky 0–64, field 64–160; enemy platform top-right,
-    // player platform bottom-left; HP boxes are HTML overlays positioned in %
-    // of this same 3:2 screen, so they can never drift over the sprites.
+    // player platform bottom-left. The sprites live in fixed zones that
+    // never intersect the HTML HP boxes: enemy 56×56 at (158, 6),
+    // player 64×64 at (24, 40); the message panel covers y 107–160.
+    // The HUDs are HTML overlays positioned in % of this same 3:2 screen.
     function renderBattle(battleState, timeMs) {
       const w = C.battleWidth;
       const h = C.battleHeight;
@@ -1296,22 +1304,25 @@
         bCtx.fillRect(fx, fy, 2, 1);
       }
 
-      // ---- ENEMY PLATFORM (top right, centre 180,80) ----
+      // ---- ENEMY PLATFORM (top right, centre 186,64) ----
+      // The enemy sprite stands at y 6–62 (56×56); the platform sits
+      // right under its feet. The player HP box lives at the right side
+      // below the sprite, so the sprite must end above it: 62 < 65.
       bCtx.fillStyle = '#a07840';
       bCtx.beginPath();
-      bCtx.ellipse(180, 80, 48, 12, 0, 0, Math.PI * 2);
+      bCtx.ellipse(186, 64, 48, 12, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#38782c';
       bCtx.beginPath();
-      bCtx.ellipse(180, 78, 46, 11, 0, 0, Math.PI * 2);
+      bCtx.ellipse(186, 62, 46, 11, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#90de68';
       bCtx.beginPath();
-      bCtx.ellipse(180, 75, 42, 9, 0, 0, Math.PI * 2);
+      bCtx.ellipse(186, 59, 42, 9, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#b4f08c';
       bCtx.beginPath();
-      bCtx.ellipse(176, 73, 28, 4, 0, 0, Math.PI * 2);
+      bCtx.ellipse(182, 57, 28, 4, 0, 0, Math.PI * 2);
       bCtx.fill();
 
       // ---- PLAYER PLATFORM (bottom left, centre 58,112) ----
@@ -1370,21 +1381,23 @@
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
         bCtx.fillStyle = Col.shadowStrong;
         bCtx.beginPath();
-        bCtx.ellipse(180, 78, 11, 3, 0, 0, Math.PI * 2);
+        bCtx.ellipse(186, 62, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
-        bCtx.drawImage(pb, Math.round(164 + shakeX), Math.round(28));
+        bCtx.drawImage(pb, Math.round(170 + shakeX), Math.round(24));
       } else if (battleState.enemyActive && (battleState.enemyActive.hp > 0 || enemyFainting)) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
           const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
           const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -10 : 0;
           const ft = faintTransform('enemy');
+          // Enemy sprite 56×56 at (158, 6): clear of the enemy HP box
+          // (top-left) and of the player HP box (right, top edge ~y 66).
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
-          bCtx.ellipse(Math.round(180 + lungeX + enemySlideX), 78, 20, 5, 0, 0, Math.PI * 2);
+          bCtx.ellipse(Math.round(186 + lungeX + enemySlideX), 62, 20, 5, 0, 0, Math.PI * 2);
           bCtx.fill();
           if (ft) bCtx.globalAlpha = ft.alpha;
-          bCtx.drawImage(eSprite, Math.round(148 + lungeX + enemySlideX), Math.round(16 + bob + (ft ? ft.sink : 0)));
+          bCtx.drawImage(eSprite, Math.round(158 + lungeX + enemySlideX), Math.round(6 + bob + (ft ? ft.sink : 0)), 56, 56);
           bCtx.globalAlpha = 1;
         }
       }
@@ -1413,15 +1426,18 @@
             const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 2);
             const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 12 : 0;
             const ft = faintTransform('player');
+            // Player sprite 64×64 at (24, 40): feet at y 104, just above
+            // the message panel (y 107+); clear of the enemy HP box
+            // (top-left, bottom edge ~y 38).
             bCtx.fillStyle = Col.shadowStrong;
             bCtx.beginPath();
-            bCtx.ellipse(Math.round(58 + lungeX), 100, 24, 6, 0, 0, Math.PI * 2);
+            bCtx.ellipse(Math.round(56 + lungeX), 102, 24, 6, 0, 0, Math.PI * 2);
             bCtx.fill();
             bCtx.save();
             if (ft) bCtx.globalAlpha = ft.alpha;
-            bCtx.translate(Math.round(90 + lungeX), Math.round(38 - bob * 0.7 + (ft ? ft.sink : 0)));
+            bCtx.translate(Math.round(88 + lungeX), Math.round(40 - bob * 0.7 + (ft ? ft.sink : 0)));
             bCtx.scale(-1, 1);
-            bCtx.drawImage(pSprite, 0, 0);
+            bCtx.drawImage(pSprite, 0, 0, 64, 64);
             bCtx.restore();
           }
         }

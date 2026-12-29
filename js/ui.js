@@ -292,15 +292,32 @@
     }
 
     function setBattlePanelView(view, messageText, showArrow) {
-      if (typeof messageText === 'string') {
-        typeInto(els.battleMsgText, messageText);
-      }
       els.battleMsgArrow.classList.toggle('hidden', !showArrow);
       els.battleMsgBox.classList.toggle('hidden', view === 'moves' || view === 'bag' || view === 'party');
       els.battleMenuRoot.classList.toggle('hidden', view !== 'root');
       els.battleMenuMoves.classList.toggle('hidden', view !== 'moves');
       els.battleMenuBag.classList.toggle('hidden', view !== 'bag');
       els.battleMenuParty.classList.toggle('hidden', view !== 'party');
+      if (typeof messageText === 'string') {
+        // The message must always fit its box (no clipping, ever): put the
+        // full text in, measure the real box, and shrink (compact, then
+        // tiny) until it fits; only then start the typewriter.
+        const box = els.battleMsgBox;
+        if (box && typeof box.scrollHeight === 'number') {
+          els.battleMsgText.textContent = messageText;
+          box.classList.remove('compact', 'tiny');
+          if (box.scrollHeight > box.clientHeight) {
+            box.classList.add('compact');
+            if (box.scrollHeight > box.clientHeight) {
+              box.classList.add('tiny');
+              if (box.scrollHeight > box.clientHeight && global.console) {
+                global.console.warn('[battle] mensaje demasiado largo para la caja: ' + messageText);
+              }
+            }
+          }
+        }
+        typeInto(els.battleMsgText, messageText);
+      }
     }
 
     function renderBattleMoves(pokemon, onPickMove) {

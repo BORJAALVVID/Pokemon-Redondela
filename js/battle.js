@@ -66,7 +66,7 @@
         stages[stat] = Math.max(-6, Math.min(6, prev + delta));
         const statLabel = stat === 'atk' ? 'Ataque' : stat === 'def' ? 'Defensa' : 'Velocidad';
         if (stages[stat] === prev) {
-          events.push({ type: 'message', text: `¡El ${statLabel} de ${subject.name} no puede cambiar más!` });
+          events.push({ type: 'message', text: `¡${statLabel} de ${subject.name} no puede cambiar más!` });
         } else {
           const verb = delta > 0 ? 'subió' : 'bajó';
           events.push({ type: 'message', text: `¡${statLabel} de ${subject.name} ${verb}!` });
