@@ -9,8 +9,8 @@
    */
   PokeRedondela.Tokens = Object.freeze({
     canvas: Object.freeze({
-      width: 320,
-      height: 240,
+      width: 240,
+      height: 160,
       tileSize: 16,
       battleWidth: 320,
       battleHeight: 156,

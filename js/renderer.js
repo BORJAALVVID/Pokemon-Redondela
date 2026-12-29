@@ -31,35 +31,54 @@
       const s = C.tileSize;
       const h = hash2d(tx, ty);
 
-      // Rich saturated base grass
+      // Rich saturated base grass, subtle GBA checkerboard weave
       ctx.fillStyle = (tx + ty) % 2 === 0 ? Col.grassLight : Col.grassMid;
       ctx.fillRect(px, py, s, s);
+      if ((tx + ty) % 2 === 1) {
+        ctx.fillStyle = 'rgba(32, 96, 24, 0.10)';
+        ctx.fillRect(px, py, s, s);
+      }
 
-      // Subtle mottled dither patches for organic texture
+      // Mottled dither patches for organic texture
       ctx.fillStyle = Col.grassTuft;
       ctx.fillRect(px + (h % 6) + 1, py + ((h >> 3) % 5) + 1, 3, 2);
       ctx.fillRect(px + ((h >> 6) % 7) + 7, py + ((h >> 9) % 6) + 8, 3, 2);
+      ctx.fillRect(px + ((h >> 11) % 9) + 3, py + ((h >> 13) % 7) + 9, 2, 2);
 
       // Tiny sunlit grass highlights
       ctx.fillStyle = Col.grassHighlight;
       ctx.fillRect(px + ((h >> 12) % 10) + 2, py + ((h >> 15) % 10) + 2, 2, 1);
       ctx.fillRect(px + ((h >> 18) % 12) + 1, py + ((h >> 21) % 12) + 2, 1, 1);
+      ctx.fillRect(px + ((h >> 22) % 13) + 1, py + ((h >> 25) % 6) + 11, 2, 1);
 
-      // Small dark grass blade tufts
+      // Dense dark grass blade tufts (two clusters per tile)
       ctx.fillStyle = Col.grassDark;
       const bx = px + ((h >> 4) % 10) + 2;
       const by = py + ((h >> 10) % 9) + 4;
       ctx.fillRect(bx, by, 1, 2);
       ctx.fillRect(bx + 2, by + 1, 1, 1);
+      ctx.fillRect(bx + 1, by - 1, 1, 1);
+      const cx = px + ((h >> 16) % 11) + 2;
+      const cy = py + ((h >> 19) % 8) + 6;
+      ctx.fillRect(cx, cy, 1, 2);
+      ctx.fillRect(cx + 2, cy, 1, 1);
       if ((h & 3) === 0) {
         ctx.fillRect(px + 12, py + 5, 1, 2);
         ctx.fillRect(px + 13, py + 6, 1, 1);
       }
 
+      // Darker bottom edge for tile definition (GBA ground shading)
+      ctx.fillStyle = 'rgba(32, 96, 24, 0.18)';
+      ctx.fillRect(px, py + s - 1, s, 1);
+
       // Occasional tiny white/yellow meadow speck
       if ((h % 7) === 0) {
         ctx.fillStyle = '#fff8b8';
         ctx.fillRect(px + ((h >> 7) % 11) + 2, py + ((h >> 14) % 11) + 2, 1, 1);
+      }
+      if ((h % 11) === 0) {
+        ctx.fillStyle = '#ffb8d8';
+        ctx.fillRect(px + ((h >> 5) % 12) + 2, py + ((h >> 8) % 12) + 2, 1, 1);
       }
     }
 
@@ -85,6 +104,11 @@
       ctx.fillRect(px + ((h >> 15) % 12) + 2, py + ((h >> 17) % 12) + 2, 1, 1);
       ctx.fillRect(px + ((h >> 19) % 12) + 1, py + ((h >> 21) % 12) + 1, 1, 1);
       ctx.fillRect(px + ((h >> 23) % 11) + 3, py + ((h >> 25) % 11) + 2, 2, 1);
+      ctx.fillRect(px + ((h >> 27) % 12) + 1, py + ((h >> 29) % 10) + 3, 1, 1);
+
+      // Extra smooth pebbles
+      ctx.fillStyle = Col.pathStone;
+      ctx.fillRect(px + ((h >> 24) % 9) + 4, py + ((h >> 26) % 8) + 8, 2, 1);
 
       // Auto-tile borders where path meets grass/tall grass
       const n = isPathLike(tx, ty - 1);
@@ -135,6 +159,37 @@
       if (!so && !e) {
         ctx.fillStyle = Col.grassMid;
         ctx.fillRect(px + s - 2, py + s - 2, 2, 2);
+      }
+
+      // Grass blades overhanging the path edge (classic GBA path fringe)
+      if (!n) {
+        const g1 = (h >> 2) % 11;
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(px + g1 + 1, py, 1, 2);
+        ctx.fillRect(px + g1 + 3, py, 1, 1);
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px + g1 + 2, py, 1, 1);
+      }
+      if (!so) {
+        const g2 = (h >> 5) % 11;
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(px + g2 + 2, py + s - 2, 1, 2);
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px + g2 + 4, py + s - 1, 1, 1);
+      }
+      if (!w) {
+        const g3 = (h >> 8) % 11;
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(px, py + g3 + 2, 2, 1);
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px, py + g3 + 4, 1, 1);
+      }
+      if (!e) {
+        const g4 = (h >> 11) % 11;
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(px + s - 2, py + g4 + 1, 2, 1);
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px + s - 1, py + g4 + 3, 1, 1);
       }
     }
 
@@ -260,6 +315,14 @@
       ctx.fillRect(px + 4, py + 2, 3, 2);
       ctx.fillRect(px + 9, py + 3, 2, 1);
       ctx.fillRect(px + 3, py + 4, 1, 1);
+      ctx.fillRect(px + 11, py + 5, 2, 1);
+      ctx.fillRect(px + 6, py + 1, 2, 1);
+
+      // Deeper shaded underside of the canopy
+      ctx.fillStyle = Col.treeLeafDark;
+      ctx.fillRect(px + 3, py + 10, 10, 2);
+      ctx.fillRect(px + 2, py + 9, 2, 1);
+      ctx.fillRect(px + 12, py + 9, 2, 1);
 
       // Subtle decorative park fence rail along side tree borders
       const rightTile = World.getTile(tx + 1, ty);
