@@ -8,7 +8,7 @@
 
   /**
    * Dedicated 2D Canvas Renderer for Overworld (Alameda de Redondela)
-   * and FireRed Battle Scene.
+   * and classic GBA-inspired Battle Scene (original procedural pixel art).
    */
   function createRenderer(worldCanvas, battleCanvas) {
     const wCtx = worldCanvas.getContext('2d');
@@ -16,145 +16,632 @@
     wCtx.imageSmoothingEnabled = false;
     bCtx.imageSmoothingEnabled = false;
 
-    function drawTile(ctx, tile, px, py, timeMs, tx, ty) {
-      const s = C.tileSize;
+    function hash2d(x, y) {
+      let n = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0);
+    }
 
-      // Base grass under most tiles
+    function isPathLike(tx, ty) {
+      const t = World.getTile(tx, ty);
+      return t === 'P' || t === 'B';
+    }
+
+    function drawGrassBase(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      const h = hash2d(tx, ty);
+
+      // Rich saturated base grass
       ctx.fillStyle = (tx + ty) % 2 === 0 ? Col.grassLight : Col.grassMid;
       ctx.fillRect(px, py, s, s);
 
-      if (tile === 'P') {
-        ctx.fillStyle = Col.pathBase;
-        ctx.fillRect(px, py, s, s);
-        ctx.fillStyle = Col.pathStone;
-        ctx.fillRect(px + 2, py + 2, 5, 4);
-        ctx.fillRect(px + 9, py + 8, 5, 5);
+      // Subtle mottled dither patches for organic texture
+      ctx.fillStyle = Col.grassTuft;
+      ctx.fillRect(px + (h % 6) + 1, py + ((h >> 3) % 5) + 1, 3, 2);
+      ctx.fillRect(px + ((h >> 6) % 7) + 7, py + ((h >> 9) % 6) + 8, 3, 2);
+
+      // Tiny sunlit grass highlights
+      ctx.fillStyle = Col.grassHighlight;
+      ctx.fillRect(px + ((h >> 12) % 10) + 2, py + ((h >> 15) % 10) + 2, 2, 1);
+      ctx.fillRect(px + ((h >> 18) % 12) + 1, py + ((h >> 21) % 12) + 2, 1, 1);
+
+      // Small dark grass blade tufts
+      ctx.fillStyle = Col.grassDark;
+      const bx = px + ((h >> 4) % 10) + 2;
+      const by = py + ((h >> 10) % 9) + 4;
+      ctx.fillRect(bx, by, 1, 2);
+      ctx.fillRect(bx + 2, by + 1, 1, 1);
+      if ((h & 3) === 0) {
+        ctx.fillRect(px + 12, py + 5, 1, 2);
+        ctx.fillRect(px + 13, py + 6, 1, 1);
+      }
+
+      // Occasional tiny white/yellow meadow speck
+      if ((h % 7) === 0) {
+        ctx.fillStyle = '#fff8b8';
+        ctx.fillRect(px + ((h >> 7) % 11) + 2, py + ((h >> 14) % 11) + 2, 1, 1);
+      }
+    }
+
+    function drawSandPath(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      const h = hash2d(tx, ty);
+
+      // Warm golden-ochre sand base
+      ctx.fillStyle = Col.pathBase;
+      ctx.fillRect(px, py, s, s);
+
+      // Lighter sunlit sand bands
+      ctx.fillStyle = Col.pathLight;
+      ctx.fillRect(px + 1, py + 1, s - 2, 3);
+      ctx.fillRect(px + ((h >> 2) % 6) + 2, py + ((h >> 5) % 6) + 6, 5, 2);
+
+      // Mottled sand specks & smooth pebbles
+      ctx.fillStyle = Col.pathStone;
+      ctx.fillRect(px + ((h >> 3) % 10) + 2, py + ((h >> 6) % 10) + 2, 3, 2);
+      ctx.fillRect(px + ((h >> 9) % 10) + 2, py + ((h >> 12) % 9) + 4, 2, 2);
+
+      ctx.fillStyle = Col.pathSpeck;
+      ctx.fillRect(px + ((h >> 15) % 12) + 2, py + ((h >> 17) % 12) + 2, 1, 1);
+      ctx.fillRect(px + ((h >> 19) % 12) + 1, py + ((h >> 21) % 12) + 1, 1, 1);
+      ctx.fillRect(px + ((h >> 23) % 11) + 3, py + ((h >> 25) % 11) + 2, 2, 1);
+
+      // Auto-tile borders where path meets grass/tall grass
+      const n = isPathLike(tx, ty - 1);
+      const so = isPathLike(tx, ty + 1);
+      const w = isPathLike(tx - 1, ty);
+      const e = isPathLike(tx + 1, ty);
+
+      if (!n) {
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px, py, s, 1);
         ctx.fillStyle = Col.pathBorder;
+        ctx.fillRect(px, py + 1, s, 1);
+        ctx.fillStyle = Col.pathStone;
+        ctx.fillRect(px, py + 2, s, 1);
+      }
+      if (!so) {
+        ctx.fillStyle = Col.pathBorder;
+        ctx.fillRect(px, py + s - 2, s, 1);
+        ctx.fillStyle = Col.grassDark;
         ctx.fillRect(px, py + s - 1, s, 1);
-        return;
+      }
+      if (!w) {
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px, py, 1, s);
+        ctx.fillStyle = Col.pathBorder;
+        ctx.fillRect(px + 1, py, 1, s);
+      }
+      if (!e) {
+        ctx.fillStyle = Col.pathBorder;
+        ctx.fillRect(px + s - 2, py, 1, s);
+        ctx.fillStyle = Col.grassDark;
+        ctx.fillRect(px + s - 1, py, 1, s);
       }
 
-      if (tile === 'G') {
-        const sway = Math.floor(timeMs / 420) % 2;
-        ctx.fillStyle = Col.tallGrassBase;
-        ctx.fillRect(px, py, s, s);
+      // Soft rounded outer corners
+      if (!n && !w) {
+        ctx.fillStyle = Col.grassLight;
+        ctx.fillRect(px, py, 2, 2);
+      }
+      if (!n && !e) {
+        ctx.fillStyle = Col.grassLight;
+        ctx.fillRect(px + s - 2, py, 2, 2);
+      }
+      if (!so && !w) {
+        ctx.fillStyle = Col.grassMid;
+        ctx.fillRect(px, py + s - 2, 2, 2);
+      }
+      if (!so && !e) {
+        ctx.fillStyle = Col.grassMid;
+        ctx.fillRect(px + s - 2, py + s - 2, 2, 2);
+      }
+    }
+
+    function drawTallGrass(ctx, px, py, timeMs, tx, ty) {
+      const s = C.tileSize;
+      const sway = Math.floor(timeMs / 460 + (tx + ty) * 0.25) % 2;
+
+      // Ground dark grass bed
+      ctx.fillStyle = Col.tallGrassBase;
+      ctx.fillRect(px, py, s, s);
+
+      // Shadowed bottom strip for depth
+      ctx.fillStyle = Col.tallGrassBlade;
+      ctx.fillRect(px, py + s - 2, s, 2);
+
+      // Two overlapping rows of lush swaying blades
+      for (let i = 0; i < 4; i++) {
+        const bx = px + i * 4;
+        const offTop = sway === 0 ? 0 : 1;
+        const offBot = sway === 0 ? 1 : 0;
+
+        // Back blade row
         ctx.fillStyle = Col.tallGrassBlade;
-        for (let i = 1; i < 14; i += 4) {
-          ctx.fillRect(px + i + sway, py + 2, 2, 6);
-          ctx.fillRect(px + i + (1 - sway), py + 9, 2, 6);
-        }
+        ctx.fillRect(bx + offTop, py + 1, 3, 6);
+        ctx.fillStyle = Col.tallGrassMid;
+        ctx.fillRect(bx + offTop + 1, py + 2, 2, 5);
         ctx.fillStyle = Col.tallGrassHighlight;
-        ctx.fillRect(px + 2 + sway, py + 2, 2, 2);
-        ctx.fillRect(px + 10 + (1 - sway), py + 9, 2, 2);
-        return;
+        ctx.fillRect(bx + offTop + 1, py + 1, 1, 2);
+
+        // Front blade row
+        ctx.fillStyle = Col.tallGrassBlade;
+        ctx.fillRect(bx + offBot, py + 7, 3, 7);
+        ctx.fillStyle = Col.tallGrassMid;
+        ctx.fillRect(bx + offBot, py + 8, 2, 5);
+        ctx.fillStyle = Col.tallGrassHighlight;
+        ctx.fillRect(bx + offBot + 1, py + 7, 1, 2);
       }
 
-      if (tile === 'W') {
-        const blink = Math.floor(timeMs / 500) % 2;
-        ctx.fillStyle = blink ? '#ff6888' : '#ffe858';
-        ctx.fillRect(px + 3, py + 4, 3, 3);
-        ctx.fillStyle = blink ? '#ffe858' : '#ff6888';
-        ctx.fillRect(px + 10, py + 9, 3, 3);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + 4, py + 5, 1, 1);
-        ctx.fillRect(px + 11, py + 10, 1, 1);
-        return;
+      // Crisp inner pixel accents
+      ctx.fillStyle = Col.tallGrassHighlight;
+      ctx.fillRect(px + 3 + sway, py + 3, 1, 1);
+      ctx.fillRect(px + 11 + (1 - sway), py + 10, 1, 1);
+    }
+
+    function drawFlowers(ctx, px, py, timeMs, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+      const blink = Math.floor(timeMs / 520 + tx) % 2;
+      const cA = blink ? '#ff4868' : '#ffe838';
+      const cB = blink ? '#ffe838' : '#ff68a8';
+
+      // Flower stems & tiny leaves
+      ctx.fillStyle = Col.grassDark;
+      ctx.fillRect(px + 4, py + 6, 1, 2);
+      ctx.fillRect(px + 11, py + 11, 1, 2);
+      ctx.fillRect(px + 8, py + 4, 1, 1);
+
+      // Flower 1 (top-left)
+      ctx.fillStyle = cA;
+      ctx.fillRect(px + 3, py + 3, 3, 3);
+      ctx.fillRect(px + 2, py + 4, 1, 1);
+      ctx.fillRect(px + 6, py + 4, 1, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 4, py + 4, 1, 1);
+
+      // Flower 2 (bottom-right)
+      ctx.fillStyle = cB;
+      ctx.fillRect(px + 10, py + 8, 3, 3);
+      ctx.fillRect(px + 9, py + 9, 1, 1);
+      ctx.fillRect(px + 13, py + 9, 1, 1);
+      ctx.fillStyle = '#fff8c8';
+      ctx.fillRect(px + 11, py + 9, 1, 1);
+
+      // Tiny accent bud
+      ctx.fillStyle = '#ff9848';
+      ctx.fillRect(px + 4, py + 12, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 4, py + 12, 1, 1);
+    }
+
+    function drawTree(ctx, px, py, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+
+      // Soft cast shadow on ground
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 2, py + 12, 12, 4);
+      ctx.fillRect(px + 4, py + 11, 8, 1);
+
+      // Textured bark trunk with root flare
+      ctx.fillStyle = Col.treeOutline;
+      ctx.fillRect(px + 5, py + 10, 6, 6);
+      ctx.fillStyle = Col.treeTrunkDark;
+      ctx.fillRect(px + 6, py + 10, 4, 5);
+      ctx.fillStyle = Col.treeTrunk;
+      ctx.fillRect(px + 6, py + 10, 3, 4);
+      ctx.fillStyle = Col.treeTrunkLight;
+      ctx.fillRect(px + 7, py + 10, 1, 3);
+
+      // Outer dark canopy silhouette
+      ctx.fillStyle = Col.treeOutline;
+      ctx.fillRect(px + 3, py, 10, 1);
+      ctx.fillRect(px + 1, py + 1, 14, 1);
+      ctx.fillRect(px, py + 2, 16, 8);
+      ctx.fillRect(px + 1, py + 10, 14, 2);
+
+      // Deep shaded lower foliage
+      ctx.fillStyle = Col.treeLeafDark;
+      ctx.fillRect(px + 2, py + 7, 12, 4);
+      ctx.fillRect(px + 1, py + 4, 14, 5);
+
+      // Mid saturated emerald puffs
+      ctx.fillStyle = Col.treeLeafMid;
+      ctx.fillRect(px + 2, py + 2, 12, 6);
+      ctx.fillRect(px + 4, py + 1, 8, 8);
+
+      // Sunlit crown highlights
+      ctx.fillStyle = Col.treeLeafLight;
+      ctx.fillRect(px + 3, py + 2, 6, 4);
+      ctx.fillRect(px + 8, py + 3, 4, 3);
+      ctx.fillRect(px + 5, py + 6, 3, 2);
+
+      // Bright top leaf glints
+      ctx.fillStyle = Col.treeLeafSun;
+      ctx.fillRect(px + 4, py + 2, 3, 2);
+      ctx.fillRect(px + 9, py + 3, 2, 1);
+      ctx.fillRect(px + 3, py + 4, 1, 1);
+
+      // Subtle decorative park fence rail along side tree borders
+      const rightTile = World.getTile(tx + 1, ty);
+      const leftTile = World.getTile(tx - 1, ty);
+      if (tx === 1 && (rightTile === '.' || rightTile === 'P')) {
+        ctx.fillStyle = Col.fenceDark;
+        ctx.fillRect(px + 14, py + 6, 2, 10);
+        ctx.fillStyle = Col.fenceWood;
+        ctx.fillRect(px + 14, py + 7, 1, 8);
+      } else if (tx === World.getMapWidth() - 2 && (leftTile === '.' || leftTile === 'P')) {
+        ctx.fillStyle = Col.fenceDark;
+        ctx.fillRect(px, py + 6, 2, 10);
+        ctx.fillStyle = Col.fenceWood;
+        ctx.fillRect(px + 1, py + 7, 1, 8);
+      }
+    }
+
+    function drawBench(ctx, px, py, tx, ty) {
+      drawSandPath(ctx, px, py, tx, ty);
+
+      // Shadow beneath bench
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 1, py + 12, 14, 3);
+
+      // Cast-iron legs & frame
+      ctx.fillStyle = Col.benchMetal;
+      ctx.fillRect(px + 2, py + 10, 2, 5);
+      ctx.fillRect(px + 12, py + 10, 2, 5);
+      ctx.fillRect(px + 1, py + 4, 1, 7);
+      ctx.fillRect(px + 14, py + 4, 1, 7);
+
+      // Wood backrest & seat outline
+      ctx.fillStyle = Col.benchDark;
+      ctx.fillRect(px + 1, py + 3, 14, 8);
+
+      // Backrest slats
+      ctx.fillStyle = Col.benchWood;
+      ctx.fillRect(px + 2, py + 4, 12, 2);
+      ctx.fillStyle = Col.benchLight;
+      ctx.fillRect(px + 2, py + 4, 12, 1);
+
+      // Seat slats
+      ctx.fillStyle = Col.benchWood;
+      ctx.fillRect(px + 2, py + 8, 12, 2);
+      ctx.fillStyle = Col.benchLight;
+      ctx.fillRect(px + 2, py + 8, 12, 1);
+
+      // Metal armrest rivets
+      ctx.fillStyle = Col.benchMetalLight;
+      ctx.fillRect(px + 2, py + 5, 1, 1);
+      ctx.fillRect(px + 13, py + 5, 1, 1);
+      ctx.fillRect(px + 2, py + 9, 1, 1);
+      ctx.fillRect(px + 13, py + 9, 1, 1);
+    }
+
+    function drawFountain(ctx, px, py, timeMs, tx, ty) {
+      const s = C.tileSize;
+      const pulse = Math.floor(timeMs / 220) % 3;
+
+      const hasN = World.getTile(tx, ty - 1) === 'F';
+      const hasS = World.getTile(tx, ty + 1) === 'F';
+      const hasW = World.getTile(tx - 1, ty) === 'F';
+      const hasE = World.getTile(tx + 1, ty) === 'F';
+
+      // Base sand beneath stone basin
+      drawSandPath(ctx, px, py, tx, ty);
+
+      // Fill entire tile with shimmering deep cerulean water first
+      ctx.fillStyle = Col.waterDeep;
+      ctx.fillRect(px, py, s, s);
+
+      // Mid blue water waves
+      ctx.fillStyle = Col.waterMid;
+      ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
+
+      // Animated ripple arcs
+      ctx.fillStyle = Col.waterLight;
+      const waveY = py + 3 + (pulse * 2) % 5;
+      ctx.fillRect(px + 3, waveY, 6, 1);
+      ctx.fillRect(px + 7, py + 9 - pulse, 5, 1);
+
+      // Foam sparkles
+      ctx.fillStyle = Col.waterFoam;
+      if (pulse === 0) {
+        ctx.fillRect(px + 5, py + 5, 2, 1);
+        ctx.fillRect(px + 10, py + 11, 2, 1);
+      } else if (pulse === 1) {
+        ctx.fillRect(px + 9, py + 4, 2, 1);
+        ctx.fillRect(px + 4, py + 10, 2, 1);
+      } else {
+        ctx.fillRect(px + 6, py + 8, 2, 1);
+        ctx.fillRect(px + 11, py + 6, 1, 1);
       }
 
-      if (tile === 'T') {
-        ctx.fillStyle = Col.treeTrunk;
-        ctx.fillRect(px + 6, py + 11, 4, 5);
-        ctx.fillStyle = Col.treeLeafDark;
-        ctx.fillRect(px + 1, py + 2, 14, 10);
-        ctx.fillStyle = Col.treeLeafMid;
-        ctx.fillRect(px + 2, py + 1, 12, 9);
-        ctx.fillStyle = Col.treeLeafLight;
-        ctx.fillRect(px + 4, py + 2, 6, 4);
-        return;
-      }
-
-      if (tile === 'B') {
-        ctx.fillStyle = Col.pathBase;
-        ctx.fillRect(px, py, s, s);
-        ctx.fillStyle = Col.benchMetal;
-        ctx.fillRect(px + 2, py + 11, 2, 4);
-        ctx.fillRect(px + 12, py + 11, 2, 4);
-        ctx.fillStyle = Col.benchDark;
-        ctx.fillRect(px + 1, py + 4, 14, 7);
-        ctx.fillStyle = Col.benchWood;
-        ctx.fillRect(px + 1, py + 5, 14, 2);
-        ctx.fillRect(px + 1, py + 8, 14, 2);
-        return;
-      }
-
-      if (tile === 'F') {
-        const pulse = Math.floor(timeMs / 240) % 2;
-        ctx.fillStyle = Col.fountainStoneDark;
-        ctx.fillRect(px, py, s, s);
+      // Stone outer basin rims (auto-tiled for the 2x2 centerpiece)
+      const rim = 3;
+      if (!hasN) {
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py, s, 1);
+        ctx.fillStyle = Col.fountainStoneLight;
+        ctx.fillRect(px, py + 1, s, 1);
         ctx.fillStyle = Col.fountainStone;
-        ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
-        ctx.fillStyle = Col.waterDeep;
-        ctx.fillRect(px + 3, py + 3, s - 6, s - 6);
-        ctx.fillStyle = Col.waterLight;
-        ctx.fillRect(px + 4 + pulse, py + 4, 5, 5);
+        ctx.fillRect(px, py + 2, s, 1);
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px, py + rim, s, 1);
+      }
+      if (!hasS) {
+        ctx.fillStyle = Col.fountainStoneLight;
+        ctx.fillRect(px, py + s - rim - 1, s, 1);
+        ctx.fillStyle = Col.fountainStone;
+        ctx.fillRect(px, py + s - rim, s, 1);
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px, py + s - 2, s, 1);
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py + s - 1, s, 1);
+      }
+      if (!hasW) {
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px, py, 1, s);
+        ctx.fillStyle = Col.fountainStoneLight;
+        ctx.fillRect(px + 1, py, 1, s);
+        ctx.fillStyle = Col.fountainStone;
+        ctx.fillRect(px + 2, py, 1, s);
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px + rim, py, 1, s);
+      }
+      if (!hasE) {
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px + s - rim - 1, py, 1, s);
+        ctx.fillStyle = Col.fountainStone;
+        ctx.fillRect(px + s - rim, py, 1, s);
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px + s - 2, py, 1, s);
+        ctx.fillStyle = Col.fountainOutline;
+        ctx.fillRect(px + s - 1, py, 1, s);
+      }
+
+      // Corner stone bevel
+      if (!hasN && !hasW) {
+        ctx.fillStyle = Col.shadow;
+        ctx.fillRect(px, py, 1, 1);
+      }
+      if (!hasN && !hasE) {
+        ctx.fillStyle = Col.shadow;
+        ctx.fillRect(px + s - 1, py, 1, 1);
+      }
+
+      // Bubbling water spout hint on the inner seam of the 2x2 fountain
+      if (hasS && hasE) {
+        ctx.fillStyle = Col.fountainStone;
+        ctx.fillRect(px + 13, py + 13, 3, 3);
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(px + 6, py + 5 + (1 - pulse), 3, 2);
-        return;
+        ctx.fillRect(px + 13, py + 11 - (pulse % 2), 3, 2);
+      } else if (hasS && hasW) {
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px, py + 13, 3, 3);
+        ctx.fillStyle = Col.waterFoam;
+        ctx.fillRect(px, py + 11 - (pulse % 2), 3, 2);
+      } else if (hasN && hasE) {
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px + 13, py, 3, 3);
+        ctx.fillStyle = Col.waterLight;
+        ctx.fillRect(px + 12, py + 2, 4, 2);
+      } else if (hasN && hasW) {
+        ctx.fillStyle = Col.fountainStoneDark;
+        ctx.fillRect(px, py, 3, 3);
+        ctx.fillStyle = Col.waterLight;
+        ctx.fillRect(px, py + 2, 4, 2);
       }
+    }
 
-      if (tile === 'V') {
-        ctx.fillStyle = Col.viaductShadow;
-        ctx.fillRect(px, py, s, s);
-        ctx.fillStyle = Col.viaductStone;
-        ctx.fillRect(px, py, s, 6);
-        ctx.fillRect(px, py + 6, 3, 10);
-        ctx.fillRect(px + 13, py + 6, 3, 10);
-        ctx.fillStyle = '#3c4854';
-        ctx.fillRect(px + 3, py + 7, 10, 9);
-        return;
+    function drawViaduct(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      // Stone deck top
+      ctx.fillStyle = Col.viaductOutline;
+      ctx.fillRect(px, py, s, 1);
+      ctx.fillStyle = Col.viaductStoneLight;
+      ctx.fillRect(px, py + 1, s, 2);
+      ctx.fillStyle = Col.viaductStone;
+      ctx.fillRect(px, py + 3, s, 4);
+
+      // Ashlar mortar bricks
+      ctx.fillStyle = Col.viaductShadow;
+      ctx.fillRect(px + 7, py + 3, 1, 3);
+      ctx.fillRect(px + 15, py + 1, 1, 5);
+      ctx.fillRect(px, py + 6, s, 1);
+
+      // Pillars framing dark archway
+      ctx.fillStyle = Col.viaductShadow;
+      ctx.fillRect(px, py + 7, 3, 9);
+      ctx.fillRect(px + 13, py + 7, 3, 9);
+      ctx.fillStyle = Col.viaductStone;
+      ctx.fillRect(px, py + 7, 2, 8);
+      ctx.fillRect(px + 14, py + 7, 2, 8);
+
+      // Deep dark stone arch interior
+      ctx.fillStyle = Col.viaductArch;
+      ctx.fillRect(px + 3, py + 7, 10, 9);
+      ctx.fillStyle = Col.viaductOutline;
+      ctx.fillRect(px + 3, py + 7, 10, 1);
+      ctx.fillRect(px + 3, py + 8, 2, 1);
+      ctx.fillRect(px + 11, py + 8, 2, 1);
+
+      // Decorative wooden park railing along the bottom edge facing the Alameda
+      const below = World.getTile(tx, ty + 1);
+      if (below !== 'V' && below !== 'T') {
+        ctx.fillStyle = Col.fenceDark;
+        ctx.fillRect(px, py + 13, s, 1);
+        ctx.fillStyle = Col.fenceWood;
+        ctx.fillRect(px, py + 14, s, 1);
+        ctx.fillStyle = Col.fenceLight;
+        ctx.fillRect(px + 1, py + 13, 2, 3);
+        ctx.fillRect(px + 13, py + 13, 2, 3);
       }
+    }
 
-      if (tile === 'R') {
+    function drawRoof(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      const hasN = World.getTile(tx, ty - 1) === 'R';
+      const hasS = World.getTile(tx, ty + 1) === 'R';
+
+      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillRect(px, py, s, s);
+
+      // Alternating curved tile shingle rows
+      for (let ry = 0; ry < s; ry += 4) {
+        const offset = (ry / 4) % 2 === 0 ? 0 : 4;
         ctx.fillStyle = Col.pokecenterRoofDark;
-        ctx.fillRect(px, py, s, s);
-        ctx.fillStyle = Col.pokecenterRoof;
-        ctx.fillRect(px, py + 1, s, s - 3);
-        ctx.fillStyle = '#f87870';
-        ctx.fillRect(px + 2, py + 2, s - 4, 2);
-        return;
+        ctx.fillRect(px, py + ry + 3, s, 1);
+        ctx.fillStyle = Col.pokecenterRoofLight;
+        ctx.fillRect(px + 1, py + ry + 1, s - 2, 1);
+        ctx.fillStyle = Col.pokecenterRoofOutline;
+        for (let rx = offset; rx < s; rx += 8) {
+          ctx.fillRect(px + rx, py + ry + 2, 1, 2);
+        }
       }
 
-      if (tile === 'C') {
-        ctx.fillStyle = Col.pokecenterWall;
-        ctx.fillRect(px, py, s, s);
+      // Top ridge highlight
+      if (!hasN) {
+        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillRect(px, py, s, 1);
+        ctx.fillStyle = '#ff9888';
+        ctx.fillRect(px, py + 1, s, 1);
+      }
+
+      // Deep shaded eaves on lower roof edge
+      if (!hasS) {
+        ctx.fillStyle = Col.pokecenterRoofDark;
+        ctx.fillRect(px, py + s - 3, s, 2);
+        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillRect(px, py + s - 1, s, 1);
+      }
+    }
+
+    function drawWall(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      const hasS = World.getTile(tx, ty + 1) === 'C' || World.getTile(tx, ty + 1) === 'D';
+
+      // Warm cream stucco wall
+      ctx.fillStyle = Col.pokecenterWall;
+      ctx.fillRect(px, py, s, s);
+
+      // Subtle plaster shading & vertical seams
+      ctx.fillStyle = Col.pokecenterWallShade;
+      ctx.fillRect(px, py + 12, s, 2);
+      ctx.fillRect(px, py, 1, s);
+
+      // Roof cast shadow on upper wall row
+      if (World.getTile(tx, ty - 1) === 'R') {
+        ctx.fillStyle = 'rgba(28, 36, 48, 0.25)';
+        ctx.fillRect(px, py, s, 2);
+      }
+
+      // Bottom stone plinth trim
+      if (!hasS) {
         ctx.fillStyle = Col.pokecenterTrim;
         ctx.fillRect(px, py + s - 2, s, 2);
-        ctx.fillStyle = Col.doorGlass;
-        ctx.fillRect(px + 3, py + 4, 10, 7);
-        return;
+        ctx.fillStyle = Col.pokecenterTrimLight;
+        ctx.fillRect(px, py + s - 3, s, 1);
       }
 
-      if (tile === 'D') {
-        ctx.fillStyle = Col.pokecenterWall;
-        ctx.fillRect(px, py, s, s);
-        ctx.fillStyle = Col.pokecenterTrim;
-        ctx.fillRect(px + 2, py + 1, 12, 15);
-        ctx.fillStyle = Col.doorGlass;
-        ctx.fillRect(px + 4, py + 3, 8, 12);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + 7, py + 4, 2, 10);
-        return;
-      }
+      // Blue-tinted glass windows with specular diagonal glint
+      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillRect(px + 2, py + 3, 12, 8);
+      ctx.fillStyle = Col.doorGlassDark;
+      ctx.fillRect(px + 3, py + 4, 10, 6);
+      ctx.fillStyle = Col.doorGlass;
+      ctx.fillRect(px + 4, py + 4, 8, 5);
+      ctx.fillStyle = Col.doorGlassShine;
+      ctx.fillRect(px + 4, py + 4, 3, 1);
+      ctx.fillRect(px + 4, py + 5, 2, 1);
+      ctx.fillRect(px + 9, py + 6, 2, 1);
+      // Window frame mullion & stone sill
+      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillRect(px + 7, py + 4, 2, 6);
+      ctx.fillStyle = Col.fountainStoneLight;
+      ctx.fillRect(px + 2, py + 11, 12, 1);
+    }
 
-      if (tile === 'S') {
-        ctx.fillStyle = Col.benchDark;
-        ctx.fillRect(px + 7, py + 9, 2, 6);
-        ctx.fillStyle = Col.benchWood;
-        ctx.fillRect(px + 2, py + 2, 12, 8);
-        ctx.fillStyle = '#f8f0d8';
-        ctx.fillRect(px + 4, py + 4, 8, 1);
-        ctx.fillRect(px + 4, py + 6, 6, 1);
-      }
+    function drawDoor(ctx, px, py) {
+      const s = C.tileSize;
+      // Wall backdrop
+      ctx.fillStyle = Col.pokecenterWall;
+      ctx.fillRect(px, py, s, s);
+
+      // Door red awning cap
+      ctx.fillStyle = Col.pokecenterRoofDark;
+      ctx.fillRect(px, py, s, 2);
+      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillRect(px + 1, py, s - 2, 1);
+
+      // Steel frame
+      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillRect(px + 1, py + 2, 14, 13);
+      ctx.fillStyle = Col.pokecenterTrimLight;
+      ctx.fillRect(px + 2, py + 2, 12, 1);
+
+      // Double sliding glass panes
+      ctx.fillStyle = Col.doorGlassDark;
+      ctx.fillRect(px + 3, py + 4, 10, 10);
+      ctx.fillStyle = Col.doorGlass;
+      ctx.fillRect(px + 4, py + 4, 8, 9);
+      ctx.fillStyle = Col.doorGlassShine;
+      ctx.fillRect(px + 4, py + 5, 2, 3);
+      ctx.fillRect(px + 9, py + 6, 2, 2);
+
+      // Center sliding seam & handles
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px + 7, py + 4, 2, 10);
+      ctx.fillStyle = Col.pokecenterTrim;
+      ctx.fillRect(px + 7, py + 8, 1, 2);
+      ctx.fillRect(px + 8, py + 8, 1, 2);
+
+      // Welcome mat on threshold
+      ctx.fillStyle = Col.pokecenterRoofDark;
+      ctx.fillRect(px + 3, py + 14, 10, 2);
+      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillRect(px + 4, py + 14, 8, 1);
+    }
+
+    function drawSign(ctx, px, py, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+
+      // Shadow
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 3, py + 13, 10, 3);
+
+      // Wooden post
+      ctx.fillStyle = Col.benchDark;
+      ctx.fillRect(px + 6, py + 9, 4, 6);
+      ctx.fillStyle = Col.benchWood;
+      ctx.fillRect(px + 7, py + 9, 2, 5);
+
+      // Framed notice board
+      ctx.fillStyle = Col.outline;
+      ctx.fillRect(px + 1, py + 1, 14, 10);
+      ctx.fillStyle = Col.benchWood;
+      ctx.fillRect(px + 2, py + 2, 12, 8);
+      ctx.fillStyle = Col.benchLight;
+      ctx.fillRect(px + 2, py + 2, 12, 1);
+
+      // Parchment panel with pixel lines
+      ctx.fillStyle = '#fff6d8';
+      ctx.fillRect(px + 3, py + 4, 10, 5);
+      ctx.fillStyle = '#684828';
+      ctx.fillRect(px + 4, py + 5, 8, 1);
+      ctx.fillRect(px + 4, py + 7, 6, 1);
+    }
+
+    function drawTile(ctx, tile, px, py, timeMs, tx, ty) {
+      if (tile === 'P') return drawSandPath(ctx, px, py, tx, ty);
+      if (tile === 'G') return drawTallGrass(ctx, px, py, timeMs, tx, ty);
+      if (tile === 'W') return drawFlowers(ctx, px, py, timeMs, tx, ty);
+      if (tile === 'T') return drawTree(ctx, px, py, tx, ty);
+      if (tile === 'B') return drawBench(ctx, px, py, tx, ty);
+      if (tile === 'F') return drawFountain(ctx, px, py, timeMs, tx, ty);
+      if (tile === 'V') return drawViaduct(ctx, px, py, tx, ty);
+      if (tile === 'R') return drawRoof(ctx, px, py, tx, ty);
+      if (tile === 'C') return drawWall(ctx, px, py, tx, ty);
+      if (tile === 'D') return drawDoor(ctx, px, py);
+      if (tile === 'S') return drawSign(ctx, px, py, tx, ty);
+      return drawGrassBase(ctx, px, py, tx, ty);
     }
 
     function renderOverworld(state, timeMs) {
@@ -184,16 +671,27 @@
         }
       }
 
-      // PokéCenter signage overlay
-      const signX = 4 * s - camX - 8;
-      const signY = 3 * s - camY + 3;
+      // Crisp GBA-style PokéCenter roof sign
+      const signX = 4 * s - camX - 10;
+      const signY = 3 * s - camY + 2;
+      wCtx.fillStyle = Col.pokecenterRoofOutline;
+      wCtx.fillRect(signX - 1, signY - 1, 38, 12);
       wCtx.fillStyle = '#ffffff';
-      wCtx.fillRect(signX, signY, 32, 10);
+      wCtx.fillRect(signX, signY, 36, 10);
       wCtx.fillStyle = Col.pokecenterRoof;
+      wCtx.fillRect(signX, signY, 36, 2);
+      // Mini Poké Ball dot
+      wCtx.fillStyle = Col.pokecenterRoof;
+      wCtx.fillRect(signX + 3, signY + 4, 4, 2);
+      wCtx.fillStyle = Col.outline;
+      wCtx.fillRect(signX + 3, signY + 6, 4, 1);
+      wCtx.fillStyle = '#e0e8f0';
+      wCtx.fillRect(signX + 3, signY + 7, 4, 1);
+      wCtx.fillStyle = Col.pokecenterRoofDark;
       wCtx.font = 'bold 8px monospace';
-      wCtx.fillText('POKÉ', signX + 5, signY + 8);
+      wCtx.fillText('POKÉ', signX + 10, signY + 9);
 
-      // Entities sorted by Y for crisp overlap
+      // Entities sorted by Y for crisp depth overlap
       const entities = World.NPCS.map((npc) => ({
         y: npc.y,
         draw: () => {
@@ -202,13 +700,16 @@
           const dy = npc.y * s - camY - 2;
           wCtx.drawImage(sp, dx, dy);
 
-          // Small marker above Rival by the fountain
+          // Exclamation marker bobbing above Rival by the fountain
           if (npc.role === 'rival') {
-            const bob = Math.floor(timeMs / 350) % 2;
+            const bob = Math.floor(timeMs / 320) % 2;
+            wCtx.fillStyle = Col.outline;
+            wCtx.fillRect(dx + 5, dy - 9 + bob, 6, 7);
             wCtx.fillStyle = Col.gold;
-            wCtx.fillRect(dx + 6, dy - 7 + bob, 4, 5);
-            wCtx.fillStyle = Col.black;
-            wCtx.fillRect(dx + 7, dy - 6 + bob, 2, 2);
+            wCtx.fillRect(dx + 6, dy - 8 + bob, 4, 5);
+            wCtx.fillStyle = Col.outline;
+            wCtx.fillRect(dx + 7, dy - 7 + bob, 2, 2);
+            wCtx.fillRect(dx + 7, dy - 4 + bob, 2, 1);
           }
         },
       }));
@@ -232,40 +733,105 @@
       const h = C.battleHeight;
       bCtx.clearRect(0, 0, w, h);
 
-      // Sky & Alameda background trees silhouette
-      const grad = bCtx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#88d0f8');
-      grad.addColorStop(0.55, '#d8f4d8');
-      grad.addColorStop(0.56, '#70b460');
-      grad.addColorStop(1, '#4c8c40');
-      bCtx.fillStyle = grad;
-      bCtx.fillRect(0, 0, w, h);
+      // ---- SKY & HORIZON ----
+      const skyGrad = bCtx.createLinearGradient(0, 0, 0, 86);
+      skyGrad.addColorStop(0, '#58b0f8');
+      skyGrad.addColorStop(0.55, '#a8e0ff');
+      skyGrad.addColorStop(1, '#e8fae0');
+      bCtx.fillStyle = skyGrad;
+      bCtx.fillRect(0, 0, w, 86);
 
-      // Viaduct distant silhouette in battle sky
-      bCtx.fillStyle = 'rgba(72, 92, 110, 0.22)';
-      bCtx.fillRect(0, 56, w, 8);
-      for (let x = 8; x < w; x += 28) {
-        bCtx.fillRect(x, 64, 6, 22);
+      // Soft stepped pixel clouds
+      bCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      bCtx.fillRect(18, 16, 46, 8);
+      bCtx.fillRect(28, 10, 26, 6);
+      bCtx.fillRect(140, 22, 54, 7);
+      bCtx.fillRect(154, 16, 28, 6);
+      bCtx.fillRect(252, 14, 48, 8);
+      bCtx.fillRect(262, 9, 24, 5);
+
+      // Distant Redondela Viaduct arches
+      bCtx.fillStyle = '#708498';
+      bCtx.fillRect(0, 50, w, 7);
+      bCtx.fillStyle = '#506478';
+      for (let x = 0; x < w; x += 26) {
+        bCtx.fillRect(x, 57, 6, 26);
+        bCtx.fillRect(x + 6, 57, 20, 3);
       }
 
-      // Enemy platform (top right)
-      bCtx.fillStyle = '#48803c';
+      // Distant Alameda tree canopy silhouette
+      bCtx.fillStyle = '#2d7a36';
+      for (let x = -8; x < w + 16; x += 20) {
+        bCtx.beginPath();
+        bCtx.arc(x, 78, 16, Math.PI, 0);
+        bCtx.fill();
+      }
+      bCtx.fillStyle = '#409c44';
+      for (let x = 2; x < w + 16; x += 24) {
+        bCtx.beginPath();
+        bCtx.arc(x, 82, 13, Math.PI, 0);
+        bCtx.fill();
+      }
+
+      // ---- TEXTURED MEADOW BATTLEFIELD ----
+      bCtx.fillStyle = '#68c048';
+      bCtx.fillRect(0, 82, w, h - 82);
+
+      // Alternating horizontal grass bands for classic GBA depth
+      bCtx.fillStyle = '#58b03c';
+      bCtx.fillRect(0, 94, w, 10);
+      bCtx.fillRect(0, 118, w, 12);
+      bCtx.fillRect(0, 142, w, 14);
+
+      // Subtle grass blade specks across field
+      bCtx.fillStyle = '#3c8828';
+      for (let i = 0; i < 24; i++) {
+        const fx = (i * 47 + 13) % w;
+        const fy = 86 + ((i * 29) % 64);
+        bCtx.fillRect(fx, fy, 3, 2);
+        bCtx.fillRect(fx + 2, fy - 1, 1, 1);
+      }
+      bCtx.fillStyle = '#92e068';
+      for (let i = 0; i < 16; i++) {
+        const fx = (i * 61 + 7) % w;
+        const fy = 88 + ((i * 31) % 60);
+        bCtx.fillRect(fx, fy, 2, 1);
+      }
+
+      // ---- ENEMY PLATFORM (top right) ----
+      bCtx.fillStyle = '#a07840';
       bCtx.beginPath();
-      bCtx.ellipse(238, 78, 48, 13, 0, 0, Math.PI * 2);
+      bCtx.ellipse(238, 82, 52, 14, 0, 0, Math.PI * 2);
       bCtx.fill();
-      bCtx.fillStyle = '#92d074';
+      bCtx.fillStyle = '#38782c';
       bCtx.beginPath();
-      bCtx.ellipse(238, 75, 44, 10, 0, 0, Math.PI * 2);
+      bCtx.ellipse(238, 79, 50, 13, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#90de68';
+      bCtx.beginPath();
+      bCtx.ellipse(238, 75, 46, 10, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#b4f08c';
+      bCtx.beginPath();
+      bCtx.ellipse(234, 73, 30, 5, 0, 0, Math.PI * 2);
       bCtx.fill();
 
-      // Player platform (bottom left)
-      bCtx.fillStyle = '#48803c';
+      // ---- PLAYER PLATFORM (bottom left) ----
+      bCtx.fillStyle = '#946c38';
       bCtx.beginPath();
-      bCtx.ellipse(80, 140, 56, 15, 0, 0, Math.PI * 2);
+      bCtx.ellipse(82, 144, 62, 16, 0, 0, Math.PI * 2);
       bCtx.fill();
-      bCtx.fillStyle = '#92d074';
+      bCtx.fillStyle = '#307024';
       bCtx.beginPath();
-      bCtx.ellipse(80, 137, 52, 12, 0, 0, Math.PI * 2);
+      bCtx.ellipse(82, 141, 60, 15, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#88d860';
+      bCtx.beginPath();
+      bCtx.ellipse(82, 137, 56, 12, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#b0f084';
+      bCtx.beginPath();
+      bCtx.ellipse(76, 135, 36, 6, 0, 0, Math.PI * 2);
       bCtx.fill();
 
       if (!battleState) return;
@@ -277,12 +843,20 @@
       if (anim.pokeball) {
         const pb = Sprites.getPokemonCanvas('pokeball', 2);
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 4 : 0;
+        bCtx.fillStyle = Col.shadowStrong;
+        bCtx.beginPath();
+        bCtx.ellipse(Math.round(anim.pokeball.x + 16), 76, 12, 4, 0, 0, Math.PI * 2);
+        bCtx.fill();
         bCtx.drawImage(pb, Math.round(anim.pokeball.x + shakeX), Math.round(anim.pokeball.y));
       } else if (battleState.enemyActive && battleState.enemyActive.hp > 0) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
           const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 4);
           const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -12 : 0;
+          bCtx.fillStyle = Col.shadowStrong;
+          bCtx.beginPath();
+          bCtx.ellipse(Math.round(238 + lungeX), 76, 22, 6, 0, 0, Math.PI * 2);
+          bCtx.fill();
           bCtx.drawImage(eSprite, Math.round(206 + lungeX), Math.round(18 + bob));
         }
       }
@@ -293,6 +867,10 @@
         if (!flashHide) {
           const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 4);
           const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 14 : 0;
+          bCtx.fillStyle = Col.shadowStrong;
+          bCtx.beginPath();
+          bCtx.ellipse(Math.round(80 + lungeX), 137, 26, 7, 0, 0, Math.PI * 2);
+          bCtx.fill();
           bCtx.save();
           bCtx.translate(Math.round(112 + lungeX), Math.round(74 - bob * 0.7));
           bCtx.scale(-1, 1);
