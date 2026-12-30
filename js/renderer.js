@@ -1222,12 +1222,14 @@
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
     // Layout (FireRed, see the reference screenshot): pale sky with soft
-    // horizontal lines, light grass field; enemy platform top-right, player
-    // on plain grass bottom-left, seen FROM BEHIND. The sprites live in
-    // fixed zones that never intersect the HTML HP boxes: enemy 52×52 at
-    // (160, 12), player (back sprite) 58×58 at (26, 46); the message panel
-    // covers y 107–160. The HUDs are HTML overlays positioned in % of
-    // this same 3:2 screen.
+    // horizontal lines, light grass field; big elliptical grass platform
+    // under the enemy (top-right) and a smaller one under the player
+    // (bottom-left), seen FROM BEHIND. The sprites live in fixed zones
+    // that never intersect the HTML HP boxes: enemy 57×57 at (160, 5),
+    // feet y ~61, above the player HP box (top edge ~64); player (back
+    // sprite) 62×62 at (24, 43), flame tip y ~46 max, below the enemy HP
+    // box (bottom edge ~33). The message panel covers y 107–160. The
+    // HUDs are HTML overlays positioned in % of this same 3:2 screen.
     function renderBattle(battleState, timeMs) {
       const w = C.battleWidth;
       const h = C.battleHeight;
@@ -1269,6 +1271,9 @@
       bCtx.fillStyle = '#79cf4e';
       bCtx.fillRect(0, 64, w, h - 64);
 
+      // Pale horizon strip where the field meets the sky
+      bCtx.fillStyle = '#a5e07a';
+      bCtx.fillRect(0, 64, w, 3);
       // Subtle lighter/darker grass patches
       bCtx.fillStyle = '#8ad95e';
       for (let i = 0; i < 10; i++) {
@@ -1295,46 +1300,76 @@
         const fy = 70 + ((i * 29) % 82);
         bCtx.fillRect(fx, fy, 2, 1);
       }
+      // Tiny flowers and pebbles away from the platforms
+      bCtx.fillStyle = '#f7f7f7';
+      for (const [fx, fy] of [[28, 110], [88, 90], [132, 116], [178, 132], [222, 128], [60, 144], [148, 148], [118, 84]]) {
+        bCtx.fillRect(fx, fy, 2, 2);
+      }
+      bCtx.fillStyle = '#e86890';
+      bCtx.fillRect(89, 91, 1, 1);
+      bCtx.fillRect(179, 133, 1, 1);
+      bCtx.fillStyle = '#c8c8a8';
+      for (const [px, py] of [[44, 128], [104, 88], [196, 138], [16, 146]]) {
+        bCtx.fillRect(px, py, 2, 2);
+      }
 
-      // ---- ENEMY PLATFORM (top right, centre 186,64) ----
-      // The enemy sprite stands at y 12–64 (52×52); the platform sits
-      // right under its feet. The player HP box lives at the right side
-      // below the sprite, so the sprite must end above it: 64 < 65.
+      // ---- ENEMY PLATFORM (top right, centre 188,64) ----
+      // Big raised grass ellipse, FireRed-style: dirt rim, light cap and
+      // a dark-green rim line. Its bottom half disappears behind the
+      // player HP box (top edge ~64), like in FireRed. The enemy sprite
+      // stands at y 6–64 (58×58), feet on the platform at y ~63.
       bCtx.fillStyle = '#a07840';
       bCtx.beginPath();
-      bCtx.ellipse(186, 64, 48, 12, 0, 0, Math.PI * 2);
-      bCtx.fill();
-      bCtx.fillStyle = '#38782c';
-      bCtx.beginPath();
-      bCtx.ellipse(186, 62, 46, 11, 0, 0, Math.PI * 2);
-      bCtx.fill();
-      bCtx.fillStyle = '#90de68';
-      bCtx.beginPath();
-      bCtx.ellipse(186, 59, 42, 9, 0, 0, Math.PI * 2);
+      bCtx.ellipse(188, 64, 56, 12, 0, 0, Math.PI * 2);
       bCtx.fill();
       bCtx.fillStyle = '#b4f08c';
       bCtx.beginPath();
-      bCtx.ellipse(182, 57, 28, 4, 0, 0, Math.PI * 2);
+      bCtx.ellipse(188, 62, 52, 11, 0, 0, Math.PI * 2);
       bCtx.fill();
+      bCtx.fillStyle = '#90de68';
+      bCtx.beginPath();
+      bCtx.ellipse(188, 63, 48, 9, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.strokeStyle = '#38782c';
+      bCtx.lineWidth = 1.5;
+      bCtx.beginPath();
+      bCtx.ellipse(188, 62, 52, 11, 0, 0, Math.PI * 2);
+      bCtx.stroke();
       // Grass tufts on the enemy platform rim
       bCtx.fillStyle = '#3f7a26';
       for (const tx of [146, 158, 172, 196, 208, 220]) {
         bCtx.fillRect(tx, 56, 2, 4);
         bCtx.fillRect(tx + 3, 57, 1, 3);
       }
+      bCtx.fillStyle = '#f7f7f7';
+      bCtx.fillRect(176, 55, 2, 2);
+      bCtx.fillRect(214, 57, 2, 2);
 
-      // ---- PLAYER GRASS TUFTS (bottom left: FireRed has no platform here) ----
-      // The player's Pokémon stands on plain grass; tufts frame its feet.
+      // ---- PLAYER PLATFORM (bottom left, centre 55,105) ----
+      // Raised grass mound under the player's Pokémon, FireRed-style.
+      // Its lower part is cut by the message panel (top y 107).
+      bCtx.fillStyle = '#a07840';
+      bCtx.beginPath();
+      bCtx.ellipse(55, 105, 46, 9, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#b4f08c';
+      bCtx.beginPath();
+      bCtx.ellipse(55, 103, 42, 8, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.fillStyle = '#90de68';
+      bCtx.beginPath();
+      bCtx.ellipse(55, 104, 38, 6.5, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.strokeStyle = '#38782c';
+      bCtx.lineWidth = 1.5;
+      bCtx.beginPath();
+      bCtx.ellipse(55, 103, 42, 8, 0, 0, Math.PI * 2);
+      bCtx.stroke();
+      // Tufts on the player platform rim
       bCtx.fillStyle = '#3f7a26';
-      const playerTufts = [[14, 96], [30, 100], [84, 98], [96, 104], [8, 104], [108, 96], [130, 104], [150, 100]];
-      for (const [tx, ty] of playerTufts) {
-        bCtx.fillRect(tx, ty, 2, 4);
-        bCtx.fillRect(tx + 3, ty + 1, 2, 3);
-        bCtx.fillRect(tx + 6, ty, 1, 4);
-      }
-      bCtx.fillStyle = '#a8e880';
-      for (const [tx, ty] of [[18, 98], [88, 100], [134, 102]]) {
-        bCtx.fillRect(tx, ty, 2, 2);
+      for (const [tx, ty] of [[22, 98], [38, 97], [72, 97], [88, 98]]) {
+        bCtx.fillRect(tx, ty, 1, 3);
+        bCtx.fillRect(tx + 1, ty + 1, 1, 2);
       }
 
       if (!battleState) {
@@ -1378,24 +1413,27 @@
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
         bCtx.fillStyle = Col.shadowStrong;
         bCtx.beginPath();
-        bCtx.ellipse(186, 64, 11, 3, 0, 0, Math.PI * 2);
+        bCtx.ellipse(188, 62, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
         bCtx.drawImage(pb, Math.round(170 + shakeX), Math.round(24));
       } else if (battleState.enemyActive && !enemyGone) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
-          const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
+          // Scale 3 (96×96 canvas) drawn at 57×57: a true higher-detail
+          // upscale of the embedded 128×128 art, like FireRed's big sprite.
+          const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 3);
           const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -10 : 0;
           const ft = faintTransform('enemy');
-          // Enemy sprite 52×52 at (160, 12): head clear of the screen top
-          // edge, feet on the platform at y 64; clear of the enemy HP box
-          // (top-left) and of the player HP box (right, top edge ~y 66).
+          // Enemy sprite 57×57 at (160, 5): Pidgey head ~y 5.5, Squirtle
+          // head ~y 9.5, feet on the platform at y ~61; clear of the
+          // enemy HP box (top-left) and of the player HP box (right, top
+          // edge ~y 64 — the feet bob ±1px, worst case ~62, gap ~2px).
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
-          bCtx.ellipse(Math.round(186 + lungeX + enemySlideX), 64, 20, 5, 0, 0, Math.PI * 2);
+          bCtx.ellipse(Math.round(188 + lungeX + enemySlideX), 62, 22, 5, 0, 0, Math.PI * 2);
           bCtx.fill();
           if (ft) bCtx.globalAlpha = ft.alpha;
-          bCtx.drawImage(eSprite, Math.round(160 + lungeX + enemySlideX), Math.round(12 + bob + (ft ? ft.sink : 0)), 52, 52);
+          bCtx.drawImage(eSprite, Math.round(160 + lungeX + enemySlideX), Math.round(5 + bob * 0.5 + (ft ? ft.sink : 0)), 57, 57);
           bCtx.globalAlpha = 1;
         }
       }
@@ -1422,19 +1460,23 @@
         if (!hidden) {
           const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
           if (!flashHide) {
-            const pSprite = Sprites.getPokemonBackCanvas(battleState.playerActive.speciesId, 2);
+            // Scale 3 (96×96 canvas) drawn at 62×62: a true higher-detail
+            // upscale of the embedded 128×128 art, like FireRed's big
+            // back sprite.
+            const pSprite = Sprites.getPokemonBackCanvas(battleState.playerActive.speciesId, 3);
             const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 12 : 0;
             const ft = faintTransform('player');
-            // Player BACK sprite 58×58 at (26, 46): feet at y 104, just
-            // above the message panel (y 107+); the flame tip (~y 50) stays
-            // clear of the enemy HP box (top-left, bottom edge ~y 46).
-            // FireRed shows the Pokémon from behind — no horizontal flip.
+            // Player BACK sprite 62×62 at (24, 43): feet at y ~104, just
+            // above the message panel (y 107+); the flame tip (~y 46, bob
+            // ±1.4px) stays clear of the enemy HP box (top-left, bottom
+            // edge ~y 42). FireRed shows the Pokémon from behind — no
+            // horizontal flip. Shadow sits on the player platform.
             bCtx.fillStyle = Col.shadowStrong;
             bCtx.beginPath();
-            bCtx.ellipse(Math.round(56 + lungeX), 102, 24, 6, 0, 0, Math.PI * 2);
+            bCtx.ellipse(Math.round(55 + lungeX), 103, 24, 6, 0, 0, Math.PI * 2);
             bCtx.fill();
             if (ft) bCtx.globalAlpha = ft.alpha;
-            bCtx.drawImage(pSprite, Math.round(26 + lungeX), Math.round(46 - bob * 0.7 + (ft ? ft.sink : 0)), 58, 58);
+            bCtx.drawImage(pSprite, Math.round(24 + lungeX), Math.round(43 - bob * 0.7 + (ft ? ft.sink : 0)), 62, 62);
             bCtx.globalAlpha = 1;
           }
         }

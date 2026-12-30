@@ -198,25 +198,38 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* HUDs are positioned in % of the 3:2 screen (not px of a shrinking arena),
    so they can never drift over the sprites: the enemy box lives top-left
-   (the enemy sprite is top-right, feet at y 64) and the player box
+   (the enemy sprite is top-right, feet at y ~63) and the player box
    bottom-right above the panel (the player sprite is bottom-left).
    FireRed shape: cream box, dark border, sharp corners, hard offset
-   shadow (filter drop-shadow, so it follows the clipped shape) and the
-   angled bottom corner — enemy notched bottom-right, player bottom-left.
-   HUDs are kept compact (small fonts, tight padding) so their pixel height
-   stays short enough to clear the sprites on narrow phone screens. */
+   shadow in dark green (filter drop-shadow, so it follows the tail too)
+   and the characteristic protruding point — enemy points down-right,
+   player down-left (a small rotated square, ::after). HUDs are kept
+   compact (small fonts, tight padding) so their pixel height stays short
+   enough to clear the bigger sprites on narrow phone screens. */
 .battle-hud {
   position: absolute;
   width: 42%;
   background: linear-gradient(180deg, #fffdf0 0%, #f4efd4 100%);
   border: 2.5px solid #283038;
   border-radius: 2px;
-  padding: 3px 7px 3px;
+  padding: 1px 7px 1px;
   box-shadow: inset 0 0 0 2px #d8d0b0;
-  filter: drop-shadow(4px 4px 0 rgba(16, 24, 32, 0.55));
+  filter: drop-shadow(4px 4px 0 rgba(28, 64, 20, 0.55));
 }
-.enemy-hud { top: 2%; left: 3.5%; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
-.player-hud { bottom: 34%; right: 3.5%; border-color: #202830; clip-path: polygon(0 0, 100% 0, 100% 100%, 9px 100%, 0 calc(100% - 9px)); }
+.enemy-hud { top: 2%; left: 3.5%; }
+.enemy-hud::after {
+  content: ''; position: absolute; right: 10px; bottom: -6px;
+  width: 10px; height: 10px;
+  background: #f4efd4; border-right: 2px solid #283038;
+  border-bottom: 2px solid #283038; transform: rotate(45deg);
+}
+.player-hud { bottom: 36%; right: 3.5%; border-color: #202830; }
+.player-hud::after {
+  content: ''; position: absolute; left: 10px; bottom: -6px;
+  width: 10px; height: 10px;
+  background: #f4efd4; border-left: 2px solid #202830;
+  border-bottom: 2px solid #202830; transform: rotate(45deg);
+}
 .hud-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 /* Moves grid inside the 33% panel: compact buttons, type badge hidden, and
    1fr rows so the 2×2 grid + meta bar share the panel height instead of
@@ -226,11 +239,12 @@ body { display: flex; align-items: center; justify-content: center; }
 .battle-panel .move-meta-bar { font-size: 0.58rem; }
 .battle-panel .mini-back-btn { padding: 1px 8px; }
 
-.poke-name { font-family: var(--font-pixel); font-weight: 900; font-size: 0.85rem; letter-spacing: 0.03em; color: #20242c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.poke-lv { font-family: var(--font-pixel); font-weight: 800; font-size: 0.85rem; color: #384450; flex-shrink: 0; }
-.hp-bar-wrap, .exp-bar-wrap { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.poke-name { font-family: var(--font-pixel); font-weight: 900; font-size: 0.73rem; line-height: 1; letter-spacing: 0.03em; color: #20242c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poke-lv { font-family: var(--font-pixel); font-weight: 800; font-size: 0.73rem; line-height: 1; color: #384450; flex-shrink: 0; }
+.hp-bar-wrap, .exp-bar-wrap { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
 .hp-label {
   font-size: 0.58rem;
+  line-height: 1;
   font-weight: 900;
   color: #ffe058;
   background: linear-gradient(180deg, #3c4652 0%, #20262e 100%);
@@ -241,7 +255,7 @@ body { display: flex; align-items: center; justify-content: center; }
 }
 .hp-track {
   flex: 1;
-  height: 7px;
+  height: 4px;
   background: #28323c;
   border-radius: 2px;
   overflow: hidden;
@@ -256,10 +270,10 @@ body { display: flex; align-items: center; justify-content: center; }
   background: linear-gradient(180deg, #78f898 0%, var(--color-hp-high) 45%, #209840 100%);
   transition: width 0.35s ease, background-color 0.25s ease;
 }
-.exp-label { font-size: 0.54rem; font-weight: 900; color: #1c58a0; letter-spacing: 0.04em; }
+.exp-label { font-size: 0.54rem; line-height: 1; font-weight: 900; color: #1c58a0; letter-spacing: 0.04em; }
 .exp-track {
   flex: 1;
-  height: 5px;
+  height: 2px;
   background: #2c3844;
   border-radius: 2px;
   overflow: hidden;
@@ -272,10 +286,10 @@ body { display: flex; align-items: center; justify-content: center; }
   background: linear-gradient(180deg, #78d4ff 0%, var(--color-exp) 55%, #1868c8 100%);
   transition: width 0.4s ease;
 }
-.hud-hp-num-row, .hud-subrow { margin-top: 2px; display: flex; justify-content: space-between; align-items: center; min-height: 0; }
-.hp-numbers { font-family: var(--font-pixel); font-size: 0.8rem; font-weight: 900; color: #20262e; margin-left: auto; }
+.hud-hp-num-row, .hud-subrow { margin-top: 1px; display: flex; justify-content: space-between; align-items: center; min-height: 0; }
+.hp-numbers { font-family: var(--font-pixel); font-size: 0.68rem; line-height: 1; font-weight: 900; color: #20262e; margin-left: auto; }
 .status-tag { font-size: 0.58rem; font-weight: 900; padding: 1px 4px; border-radius: 3px; background: var(--color-status-par); color: #202020; border: 1px solid #785808; }
-.trainer-balls { font-size: 0.62rem; letter-spacing: 2px; margin-left: auto; }
+.trainer-balls { font-size: 0.55rem; line-height: 1; letter-spacing: 2px; margin-left: auto; }
 
 /* Battle panel: an absolute overlay covering the bottom 33% of the 3:2
    screen (FireRed's message box + command menu), so the arena above it
