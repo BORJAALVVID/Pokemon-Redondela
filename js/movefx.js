@@ -12,8 +12,8 @@
    * does not change: message -> effect -> impact.
    *
    * Battle geometry (240x160, same as renderBattle): the player's Pokémon
-   * (back sprite) is 64x64 at (24,40) — centre (56,72), feet (56,104);
-   * the enemy is 56x56 at (158,6) — centre (186,34), feet (186,62).
+   * (back sprite) is 58x58 at (26,46) — centre (55,75), feet (55,104);
+   * the enemy is 52x52 at (160,12) — centre (186,38), feet (186,64).
    * The message panel covers y 107-160, so no effect may draw below y 106.
    */
 
@@ -73,8 +73,8 @@
   // Geometry for one effect: attacker centre (ax,ay), target centre (tx,ty),
   // target feet (fx,fy). 'self' effects centre on the user instead.
   function geometry(fx) {
-    const player = { x: 56, y: 72, feetY: 104 };
-    const enemy = { x: 186, y: 34, feetY: 62 };
+    const player = { x: 55, y: 75, feetY: 104 };
+    const enemy = { x: 186, y: 38, feetY: 64 };
     const atk = fx.side === 'player' ? player : enemy;
     const tgt = fx.side === 'player' ? enemy : player;
     if (fx.self) return { ax: atk.x, ay: atk.y, tx: atk.x, ty: atk.y, fx: atk.x, fy: atk.feetY };

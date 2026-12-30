@@ -1224,8 +1224,8 @@
     // Layout (FireRed, see the reference screenshot): pale sky with soft
     // horizontal lines, light grass field; enemy platform top-right, player
     // on plain grass bottom-left, seen FROM BEHIND. The sprites live in
-    // fixed zones that never intersect the HTML HP boxes: enemy 56×56 at
-    // (158, 6), player (back sprite) 64×64 at (24, 40); the message panel
+    // fixed zones that never intersect the HTML HP boxes: enemy 52×52 at
+    // (160, 12), player (back sprite) 58×58 at (26, 46); the message panel
     // covers y 107–160. The HUDs are HTML overlays positioned in % of
     // this same 3:2 screen.
     function renderBattle(battleState, timeMs) {
@@ -1297,9 +1297,9 @@
       }
 
       // ---- ENEMY PLATFORM (top right, centre 186,64) ----
-      // The enemy sprite stands at y 6–62 (56×56); the platform sits
+      // The enemy sprite stands at y 12–64 (52×52); the platform sits
       // right under its feet. The player HP box lives at the right side
-      // below the sprite, so the sprite must end above it: 62 < 65.
+      // below the sprite, so the sprite must end above it: 64 < 65.
       bCtx.fillStyle = '#a07840';
       bCtx.beginPath();
       bCtx.ellipse(186, 64, 48, 12, 0, 0, Math.PI * 2);
@@ -1378,7 +1378,7 @@
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
         bCtx.fillStyle = Col.shadowStrong;
         bCtx.beginPath();
-        bCtx.ellipse(186, 62, 11, 3, 0, 0, Math.PI * 2);
+        bCtx.ellipse(186, 64, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
         bCtx.drawImage(pb, Math.round(170 + shakeX), Math.round(24));
       } else if (battleState.enemyActive && !enemyGone) {
@@ -1387,14 +1387,15 @@
           const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
           const lungeX = anim.enemyLungeUntil && timeMs < anim.enemyLungeUntil ? -10 : 0;
           const ft = faintTransform('enemy');
-          // Enemy sprite 56×56 at (158, 6): clear of the enemy HP box
+          // Enemy sprite 52×52 at (160, 12): head clear of the screen top
+          // edge, feet on the platform at y 64; clear of the enemy HP box
           // (top-left) and of the player HP box (right, top edge ~y 66).
           bCtx.fillStyle = Col.shadowStrong;
           bCtx.beginPath();
-          bCtx.ellipse(Math.round(186 + lungeX + enemySlideX), 62, 20, 5, 0, 0, Math.PI * 2);
+          bCtx.ellipse(Math.round(186 + lungeX + enemySlideX), 64, 20, 5, 0, 0, Math.PI * 2);
           bCtx.fill();
           if (ft) bCtx.globalAlpha = ft.alpha;
-          bCtx.drawImage(eSprite, Math.round(158 + lungeX + enemySlideX), Math.round(6 + bob + (ft ? ft.sink : 0)), 56, 56);
+          bCtx.drawImage(eSprite, Math.round(160 + lungeX + enemySlideX), Math.round(12 + bob + (ft ? ft.sink : 0)), 52, 52);
           bCtx.globalAlpha = 1;
         }
       }
@@ -1424,16 +1425,16 @@
             const pSprite = Sprites.getPokemonBackCanvas(battleState.playerActive.speciesId, 2);
             const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 12 : 0;
             const ft = faintTransform('player');
-            // Player BACK sprite 64×64 at (24, 40): feet at y 104, just
-            // above the message panel (y 107+); clear of the enemy HP box
-            // (top-left, bottom edge ~y 38). FireRed shows the Pokémon
-            // from behind — no horizontal flip any more.
+            // Player BACK sprite 58×58 at (26, 46): feet at y 104, just
+            // above the message panel (y 107+); the flame tip (~y 50) stays
+            // clear of the enemy HP box (top-left, bottom edge ~y 46).
+            // FireRed shows the Pokémon from behind — no horizontal flip.
             bCtx.fillStyle = Col.shadowStrong;
             bCtx.beginPath();
             bCtx.ellipse(Math.round(56 + lungeX), 102, 24, 6, 0, 0, Math.PI * 2);
             bCtx.fill();
             if (ft) bCtx.globalAlpha = ft.alpha;
-            bCtx.drawImage(pSprite, Math.round(24 + lungeX), Math.round(40 - bob * 0.7 + (ft ? ft.sink : 0)), 64, 64);
+            bCtx.drawImage(pSprite, Math.round(26 + lungeX), Math.round(46 - bob * 0.7 + (ft ? ft.sink : 0)), 58, 58);
             bCtx.globalAlpha = 1;
           }
         }
