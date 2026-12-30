@@ -217,18 +217,28 @@ body { display: flex; align-items: center; justify-content: center; }
   filter: drop-shadow(4px 4px 0 rgba(28, 64, 20, 0.55));
 }
 .enemy-hud { top: 2%; left: 3.5%; }
+/* FireRed point: a real triangle (clip-path) whose base sits flush with the
+   box's bottom border — it never intrudes into the box, so it can never
+   cover text (the old rotated square poked 8px inside and hid the EXP
+   label). Positioned with bottom, not top: for an abspos element, top/bottom
+   percentages resolve against the PADDING box, whose bottom edge sits above
+   the border-box bottom, so top: calc(100% - 1px) landed 5px inside the box.
+   bottom: calc(-5px - 2.5px) measures right: triangle top 2.5px inside the
+   border box (exactly the 2.5px border — no content covered), apex 3.5px
+   below the box, 3.3px clear of the panel. The hud's drop-shadow follows
+   the triangle too. */
 .enemy-hud::after {
-  content: ''; position: absolute; right: 10px; bottom: -6px;
-  width: 10px; height: 10px;
-  background: #f4efd4; border-right: 2px solid #283038;
-  border-bottom: 2px solid #283038; transform: rotate(45deg);
+  content: ''; position: absolute; right: 10px; bottom: calc(-5px - 2.5px);
+  width: 12px; height: 6px;
+  background: #f4efd4;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 .player-hud { bottom: 36%; right: 3.5%; border-color: #202830; }
 .player-hud::after {
-  content: ''; position: absolute; left: 10px; bottom: -6px;
-  width: 10px; height: 10px;
-  background: #f4efd4; border-left: 2px solid #202830;
-  border-bottom: 2px solid #202830; transform: rotate(45deg);
+  content: ''; position: absolute; left: 10px; bottom: calc(-5px - 2.5px);
+  width: 12px; height: 6px;
+  background: #f4efd4;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 .hud-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 /* Moves grid inside the 33% panel: compact buttons, type badge hidden, and
@@ -253,15 +263,23 @@ body { display: flex; align-items: center; justify-content: center; }
   border: 1px solid #14181e;
   letter-spacing: 0.04em;
 }
+/* Bar tracks: the fill is height:100% of the track's CONTENT box, and the
+   page uses border-box, so track height MUST leave room for border +
+   padding or the fill collapses to 0px and the bar looks empty — that is
+   exactly the f79d11e regression (hp 4px - 2x1px padding - 2x1.5px border
+   = -1px; exp 2px - 2x1px border = 0). Keep padding at 0 and a 1px border,
+   so hp fill = 7-2 = 5px and exp fill = 5-2 = 3px, both clearly visible.
+   The rows are label-height dominated (PS label ~13px, EXP label ~9px),
+   so these heights do not grow the boxes. */
 .hp-track {
   flex: 1;
-  height: 4px;
+  height: 7px;
   background: #28323c;
   border-radius: 2px;
   overflow: hidden;
-  border: 1.5px solid #141a20;
+  border: 1px solid #141a20;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
-  padding: 1px;
+  padding: 0;
 }
 .hp-fill {
   height: 100%;
@@ -273,11 +291,12 @@ body { display: flex; align-items: center; justify-content: center; }
 .exp-label { font-size: 0.54rem; line-height: 1; font-weight: 900; color: #1c58a0; letter-spacing: 0.04em; }
 .exp-track {
   flex: 1;
-  height: 2px;
+  height: 5px;
   background: #2c3844;
   border-radius: 2px;
   overflow: hidden;
   border: 1px solid #182028;
+  padding: 0;
 }
 .exp-fill {
   height: 100%;
