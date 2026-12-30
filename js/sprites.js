@@ -18,6 +18,9 @@
    *     roles: kino, clau, professor, rival, elder, nurse, roscon
    *     dirs: down, left, right, up; frames: 0 idle, 1 step, 2 step
    *   - pokemon: <species>, 128x128 canvas (2x the 64x64 battle size)
+   *   - pokemon back views: <species>-back, 128x128 canvas (the player's
+   *     sprite in battle is seen from behind, FireRed style; generated
+   *     from the same front art, embedded by tools/embed-back-sprites.py)
    * The Poké Ball is still procedural (tiny, simple, no image needed).
    *
    * Loading: images are created from the embedded data URIs; the game
@@ -49,6 +52,7 @@
       }
     }
     for (const id of POKEMON_IDS) keys.push(id);
+    for (const id of POKEMON_IDS) keys.push(id + '-back');
     return keys;
   }
 
@@ -162,6 +166,19 @@
     return data[id] || data['pidgey'] || '';
   }
 
+  // Back view (the player's Pokémon in battle, FireRed style).
+  function getPokemonBackCanvas(speciesId, scale) {
+    const size = 32 * (scale || 2); // 64x64 at the usual scale 2
+    const id = POKEMON_IDS.includes(speciesId) ? speciesId : 'pidgey';
+    return imageToCanvas(id + '-back', size, size);
+  }
+
+  function getPokemonBackDataUrl(speciesId) {
+    const data = spriteData();
+    const id = POKEMON_IDS.includes(speciesId) ? speciesId : 'pidgey';
+    return data[id + '-back'] || data[id] || '';
+  }
+
   function charKey(role, dir, stepFrame) {
     const r = CHAR_ROLES.includes(role) ? role : 'kino';
     const d = CHAR_DIRS.includes(dir) ? dir : 'down';
@@ -189,6 +206,8 @@
     isReady,
     getPokemonCanvas,
     getPokemonDataUrl,
+    getPokemonBackCanvas,
+    getPokemonBackDataUrl,
     getCharacterCanvas,
     getCharacterCanvasBig,
     getCharacterDataUrl,

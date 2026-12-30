@@ -1220,11 +1220,13 @@
     }
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
-    // Layout (FireRed): sky 0–64, field 64–160; enemy platform top-right,
-    // player platform bottom-left. The sprites live in fixed zones that
-    // never intersect the HTML HP boxes: enemy 56×56 at (158, 6),
-    // player 64×64 at (24, 40); the message panel covers y 107–160.
-    // The HUDs are HTML overlays positioned in % of this same 3:2 screen.
+    // Layout (FireRed, see the reference screenshot): pale sky with soft
+    // horizontal lines, light grass field; enemy platform top-right, player
+    // on plain grass bottom-left, seen FROM BEHIND. The sprites live in
+    // fixed zones that never intersect the HTML HP boxes: enemy 56×56 at
+    // (158, 6), player (back sprite) 64×64 at (24, 40); the message panel
+    // covers y 107–160. The HUDs are HTML overlays positioned in % of
+    // this same 3:2 screen.
     function renderBattle(battleState, timeMs) {
       const w = C.battleWidth;
       const h = C.battleHeight;
@@ -1238,67 +1240,56 @@
         bCtx.translate(j === 0 ? 2 : j === 1 ? -2 : j === 2 ? 1 : -1, j % 2 === 0 ? 1 : -1);
       }
 
-      // ---- SKY & HORIZON ----
+      // ---- SKY (FireRed: pale, almost white-blue, soft horizontal lines) ----
       const skyGrad = bCtx.createLinearGradient(0, 0, 0, 64);
-      skyGrad.addColorStop(0, '#8ec8f8');
-      skyGrad.addColorStop(0.55, '#c4e8ff');
-      skyGrad.addColorStop(1, '#eefbe8');
+      skyGrad.addColorStop(0, '#dcefff');
+      skyGrad.addColorStop(0.6, '#eafaf0');
+      skyGrad.addColorStop(1, '#f2fbe8');
       bCtx.fillStyle = skyGrad;
       bCtx.fillRect(0, 0, w, 64);
 
-      // Soft stepped pixel clouds
-      bCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      bCtx.fillRect(14, 12, 34, 6);
-      bCtx.fillRect(20, 8, 20, 4);
-      bCtx.fillRect(104, 18, 40, 5);
-      bCtx.fillRect(114, 14, 20, 4);
-      bCtx.fillRect(188, 10, 36, 6);
-      bCtx.fillRect(196, 6, 18, 4);
+      // Soft horizontal streaks in the pale sky
+      bCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      bCtx.fillRect(0, 8, w, 2);
+      bCtx.fillRect(0, 20, w, 1);
+      bCtx.fillRect(0, 34, w, 2);
+      bCtx.fillStyle = 'rgba(178, 214, 238, 0.55)';
+      bCtx.fillRect(0, 14, w, 1);
+      bCtx.fillRect(0, 28, w, 1);
+      bCtx.fillRect(0, 46, w, 1);
+      // A few soft stepped pixel clouds, very pale
+      bCtx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      bCtx.fillRect(16, 12, 30, 5);
+      bCtx.fillRect(22, 9, 18, 3);
+      bCtx.fillRect(150, 18, 34, 4);
+      bCtx.fillRect(158, 15, 18, 3);
 
-      // Distant Redondela Viaduct arches (pale, low — it must not fight the sprites)
-      bCtx.fillStyle = '#93a5b5';
-      bCtx.fillRect(0, 42, w, 5);
-      bCtx.fillStyle = '#6d7f92';
-      for (let x = 0; x < w; x += 24) {
-        bCtx.fillRect(x, 47, 5, 15);
-        bCtx.fillRect(x + 5, 47, 19, 2);
-      }
-
-      // Distant Alameda tree canopy silhouette
-      bCtx.fillStyle = '#3a8a42';
-      for (let x = -6; x < w + 14; x += 18) {
-        bCtx.beginPath();
-        bCtx.arc(x, 62, 13, Math.PI, 0);
-        bCtx.fill();
-      }
-      bCtx.fillStyle = '#4fae52';
-      for (let x = 3; x < w + 14; x += 22) {
-        bCtx.beginPath();
-        bCtx.arc(x, 64, 10, Math.PI, 0);
-        bCtx.fill();
-      }
-
-      // ---- TEXTURED MEADOW BATTLEFIELD ----
-      bCtx.fillStyle = '#68c048';
+      // ---- GRASS FIELD (FireRed: light green, uniform, with tufts) ----
+      bCtx.fillStyle = '#79cf4e';
       bCtx.fillRect(0, 64, w, h - 64);
 
-      // Alternating horizontal grass bands for classic GBA depth
-      bCtx.fillStyle = '#58b03c';
-      bCtx.fillRect(0, 76, w, 8);
-      bCtx.fillRect(0, 100, w, 10);
-      bCtx.fillRect(0, 124, w, 10);
-      bCtx.fillRect(0, 148, w, 12);
-
-      // Subtle grass blade specks across field
-      bCtx.fillStyle = '#3c8828';
-      for (let i = 0; i < 20; i++) {
+      // Subtle lighter/darker grass patches
+      bCtx.fillStyle = '#8ad95e';
+      for (let i = 0; i < 10; i++) {
+        const fx = (i * 47 + 8) % w;
+        const fy = 70 + ((i * 31) % 84);
+        bCtx.fillRect(fx, fy, 14, 4);
+      }
+      bCtx.fillStyle = '#68bc40';
+      for (let i = 0; i < 8; i++) {
+        const fx = (i * 61 + 20) % w;
+        const fy = 74 + ((i * 37) % 78);
+        bCtx.fillRect(fx, fy, 10, 3);
+      }
+      // Grass blade specks
+      bCtx.fillStyle = '#3f7a26';
+      for (let i = 0; i < 22; i++) {
         const fx = (i * 37 + 11) % w;
         const fy = 68 + ((i * 23) % 86);
-        bCtx.fillRect(fx, fy, 3, 2);
-        bCtx.fillRect(fx + 2, fy - 1, 1, 1);
+        bCtx.fillRect(fx, fy, 2, 2);
       }
-      bCtx.fillStyle = '#92e068';
-      for (let i = 0; i < 14; i++) {
+      bCtx.fillStyle = '#a8e880';
+      for (let i = 0; i < 16; i++) {
         const fx = (i * 53 + 5) % w;
         const fy = 70 + ((i * 29) % 82);
         bCtx.fillRect(fx, fy, 2, 1);
@@ -1324,24 +1315,26 @@
       bCtx.beginPath();
       bCtx.ellipse(182, 57, 28, 4, 0, 0, Math.PI * 2);
       bCtx.fill();
+      // Grass tufts on the enemy platform rim
+      bCtx.fillStyle = '#3f7a26';
+      for (const tx of [146, 158, 172, 196, 208, 220]) {
+        bCtx.fillRect(tx, 56, 2, 4);
+        bCtx.fillRect(tx + 3, 57, 1, 3);
+      }
 
-      // ---- PLAYER PLATFORM (bottom left, centre 58,112) ----
-      bCtx.fillStyle = '#946c38';
-      bCtx.beginPath();
-      bCtx.ellipse(58, 112, 56, 13, 0, 0, Math.PI * 2);
-      bCtx.fill();
-      bCtx.fillStyle = '#307024';
-      bCtx.beginPath();
-      bCtx.ellipse(58, 110, 54, 12, 0, 0, Math.PI * 2);
-      bCtx.fill();
-      bCtx.fillStyle = '#88d860';
-      bCtx.beginPath();
-      bCtx.ellipse(58, 107, 50, 10, 0, 0, Math.PI * 2);
-      bCtx.fill();
-      bCtx.fillStyle = '#b0f084';
-      bCtx.beginPath();
-      bCtx.ellipse(52, 105, 32, 5, 0, 0, Math.PI * 2);
-      bCtx.fill();
+      // ---- PLAYER GRASS TUFTS (bottom left: FireRed has no platform here) ----
+      // The player's Pokémon stands on plain grass; tufts frame its feet.
+      bCtx.fillStyle = '#3f7a26';
+      const playerTufts = [[14, 96], [30, 100], [84, 98], [96, 104], [8, 104], [108, 96], [130, 104], [150, 100]];
+      for (const [tx, ty] of playerTufts) {
+        bCtx.fillRect(tx, ty, 2, 4);
+        bCtx.fillRect(tx + 3, ty + 1, 2, 3);
+        bCtx.fillRect(tx + 6, ty, 1, 4);
+      }
+      bCtx.fillStyle = '#a8e880';
+      for (const [tx, ty] of [[18, 98], [88, 100], [134, 102]]) {
+        bCtx.fillRect(tx, ty, 2, 2);
+      }
 
       if (!battleState) {
         if (anim.shakeUntil && timeMs < anim.shakeUntil) bCtx.restore();
@@ -1423,22 +1416,20 @@
         if (!hidden) {
           const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
           if (!flashHide) {
-            const pSprite = Sprites.getPokemonCanvas(battleState.playerActive.speciesId, 2);
+            const pSprite = Sprites.getPokemonBackCanvas(battleState.playerActive.speciesId, 2);
             const lungeX = anim.playerLungeUntil && timeMs < anim.playerLungeUntil ? 12 : 0;
             const ft = faintTransform('player');
-            // Player sprite 64×64 at (24, 40): feet at y 104, just above
-            // the message panel (y 107+); clear of the enemy HP box
-            // (top-left, bottom edge ~y 38).
+            // Player BACK sprite 64×64 at (24, 40): feet at y 104, just
+            // above the message panel (y 107+); clear of the enemy HP box
+            // (top-left, bottom edge ~y 38). FireRed shows the Pokémon
+            // from behind — no horizontal flip any more.
             bCtx.fillStyle = Col.shadowStrong;
             bCtx.beginPath();
             bCtx.ellipse(Math.round(56 + lungeX), 102, 24, 6, 0, 0, Math.PI * 2);
             bCtx.fill();
-            bCtx.save();
             if (ft) bCtx.globalAlpha = ft.alpha;
-            bCtx.translate(Math.round(88 + lungeX), Math.round(40 - bob * 0.7 + (ft ? ft.sink : 0)));
-            bCtx.scale(-1, 1);
-            bCtx.drawImage(pSprite, 0, 0, 64, 64);
-            bCtx.restore();
+            bCtx.drawImage(pSprite, Math.round(24 + lungeX), Math.round(40 - bob * 0.7 + (ft ? ft.sink : 0)), 64, 64);
+            bCtx.globalAlpha = 1;
           }
         }
       }
