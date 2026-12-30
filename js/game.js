@@ -1006,32 +1006,39 @@
     global.addEventListener('blur', () => { heldDirs.length = 0; bHeld = false; });
 
     function frame(nowMs) {
-      if (state.mode === 'overworld') {
-        if (state.isMoving) {
-          const t = Math.min(1, (nowMs - state.moveStartMs) / state.moveDurationMs);
-          state.visualPos.x = state.moveFrom.x + (state.moveTo.x - state.moveFrom.x) * t;
-          state.visualPos.y = state.moveFrom.y + (state.moveTo.y - state.moveFrom.y) * t;
-          // Walk cycle tied to the step (FireRed): frame 1 in the first half,
-          // frame 2 in the second half, frame 0 when standing still.
-          state.stepFrame = t < 0.5 ? 1 : 2;
-          if (t >= 1) finishStep();
-        }
-        if (!state.isMoving && heldDirs.length > 0) {
-          const dir = heldDirs[0];
-          if (dir !== state.playerPos.dir) {
-            // First press only turns the player (FireRed); keep holding to walk.
-            state.playerPos.dir = dir;
-            lastTurnMs = nowMs;
-          } else if (nowMs - lastTurnMs >= Tokens.timing.turnDelayMs) {
-            tryStartStep(dir, nowMs);
+      try {
+        if (state.mode === 'overworld') {
+          if (state.isMoving) {
+            const t = Math.min(1, (nowMs - state.moveStartMs) / state.moveDurationMs);
+            state.visualPos.x = state.moveFrom.x + (state.moveTo.x - state.moveFrom.x) * t;
+            state.visualPos.y = state.moveFrom.y + (state.moveTo.y - state.moveFrom.y) * t;
+            // Walk cycle tied to the step (FireRed): frame 1 in the first half,
+            // frame 2 in the second half, frame 0 when standing still.
+            state.stepFrame = t < 0.5 ? 1 : 2;
+            if (t >= 1) finishStep();
           }
+          if (!state.isMoving && heldDirs.length > 0) {
+            const dir = heldDirs[0];
+            if (dir !== state.playerPos.dir) {
+              // First press only turns the player (FireRed); keep holding to walk.
+              state.playerPos.dir = dir;
+              lastTurnMs = nowMs;
+            } else if (nowMs - lastTurnMs >= Tokens.timing.turnDelayMs) {
+              tryStartStep(dir, nowMs);
+            }
+          }
+          updateNpcWander(nowMs);
+          renderer.renderOverworld(state, nowMs);
+        } else if (state.mode === 'battle' && battle) {
+          renderer.renderBattle(battle, nowMs);
         }
-        updateNpcWander(nowMs);
-        renderer.renderOverworld(state, nowMs);
-      } else if (state.mode === 'battle' && battle) {
-        renderer.renderBattle(battle, nowMs);
+      } catch (err) {
+        // A single bad frame must never kill the loop (and freeze the
+        // whole game with nothing repainting): log it and keep going.
+        if (global.console && global.console.error) global.console.error(err);
+      } finally {
+        global.requestAnimationFrame(frame);
       }
-      global.requestAnimationFrame(frame);
     }
 
     refreshTitleScreen();

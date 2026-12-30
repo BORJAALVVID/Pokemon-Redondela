@@ -1363,13 +1363,16 @@
         return { sink: Math.round(t * 24), alpha: 1 - t * 0.9 };
       }
 
-      // Enemy Pokémon or Poké Ball during capture animation. The fainting
-      // sprite stays visible while it sinks (its HP is already 0 by then).
-      const enemyFainting =
+      // Enemy Pokémon or Poké Ball during capture animation. A mon leaves
+      // the field only when its faint animation has finished: its HP
+      // already drops to 0 when the move's events are built (before the
+      // "¡X usó Y!" message), so gating on hp > 0 hid it for the whole
+      // message + move animation — the disappearing-sprite bug.
+      const enemyGone =
+        battleState.enemyActive.hp <= 0 &&
         anim.faint &&
-        anim.faint.side === 'enemy' &&
         anim.faint.mon === battleState.enemyActive &&
-        timeMs < anim.faint.start + 600;
+        timeMs >= anim.faint.start + 600;
       if (anim.pokeball) {
         const pb = Sprites.getPokemonCanvas('pokeball', 2);
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
@@ -1378,7 +1381,7 @@
         bCtx.ellipse(186, 62, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
         bCtx.drawImage(pb, Math.round(170 + shakeX), Math.round(24));
-      } else if (battleState.enemyActive && (battleState.enemyActive.hp > 0 || enemyFainting)) {
+      } else if (battleState.enemyActive && !enemyGone) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
           const eSprite = Sprites.getPokemonCanvas(battleState.enemyActive.speciesId, 2);
@@ -1405,14 +1408,15 @@
         bCtx.drawImage(pb, bx, by);
       }
 
-      // Player Pokémon (hidden until its intro ball lands). The fainting
-      // sprite stays visible while it sinks (its HP is already 0 by then).
-      const playerFainting =
+      // Player Pokémon (hidden until its intro ball lands). Same rule as
+      // the enemy: it leaves the field only when its faint animation has
+      // finished, not the moment its HP hits 0 (see above).
+      const playerGone =
+        battleState.playerActive.hp <= 0 &&
         anim.faint &&
-        anim.faint.side === 'player' &&
         anim.faint.mon === battleState.playerActive &&
-        timeMs < anim.faint.start + 600;
-      if (battleState.playerActive && (battleState.playerActive.hp > 0 || playerFainting)) {
+        timeMs >= anim.faint.start + 600;
+      if (battleState.playerActive && !playerGone) {
         const hidden = anim.playerHiddenUntil && timeMs < anim.playerHiddenUntil;
         if (!hidden) {
           const flashHide = anim.playerHitUntil && timeMs < anim.playerHitUntil && Math.floor(timeMs / 60) % 2 === 0;
