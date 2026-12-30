@@ -15,6 +15,7 @@
       screenStarter: $('screen-starter'),
       screenBattle: $('screen-battle'),
       overworldHud: $('overworld-hud'),
+      hudLocation: $('hud-location'),
       hudTrainerName: $('hud-trainer-name'),
       hudBadgeIndicator: $('hud-badge-indicator'),
       toast: $('toast'),
@@ -73,6 +74,9 @@
     };
 
     let toastTimer = null;
+    // Location banner fade (FireRed): the "Alameda de Redondela" pill
+    // disappears a few seconds after entering the overworld.
+    let hudFadeTimer = null;
     // Animated HP drain (FireRed): numbers tick down with a tick sound.
     let hudTweenTimer = null;
     let hudTweenId = 0;
@@ -120,6 +124,19 @@
       els.screenStarter.classList.toggle('hidden', mode !== 'starter');
       els.screenBattle.classList.toggle('hidden', mode !== 'battle');
       els.overworldHud.classList.toggle('hidden', mode !== 'overworld');
+      // Location banner, FireRed style: it shows when entering the area
+      // and fades away after a few seconds, so it never sits on top of
+      // the scene (it used to cover the PokéCenter roof permanently).
+      if (mode === 'overworld') {
+        els.hudLocation.classList.remove('hud-fade');
+        if (hudFadeTimer) global.clearTimeout(hudFadeTimer);
+        hudFadeTimer = global.setTimeout(() => {
+          els.hudLocation.classList.add('hud-fade');
+        }, 3500);
+      } else if (hudFadeTimer) {
+        global.clearTimeout(hudFadeTimer);
+        hudFadeTimer = null;
+      }
     }
 
     function updateTitleSavePreview(saveData) {

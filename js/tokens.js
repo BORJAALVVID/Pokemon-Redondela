@@ -26,25 +26,29 @@
       encounterCooldownSteps: 2,
     }),
     colors: Object.freeze({
-      // Ground & Meadow Grass (saturated GBA greens, lightened toward FireRed)
-      grassLight: '#88d858',
-      grassMid: '#6cc848',
-      grassDark: '#389028',
-      grassTuft: '#48a838',
-      grassHighlight: '#a8f078',
+      // Ground & Meadow Grass — muted teal-green FireRed tones. The two
+      // checker tones are deliberately very close: in FireRed the weave is
+      // barely visible and the eye reads texture (tufts, flowers, dirt),
+      // not a checkerboard. A strong light/dark alternation is what made
+      // the old grass read as flat lime tiles.
+      grassLight: '#7cc794',
+      grassMid: '#6fb98a',
+      grassDark: '#3f9155',
+      grassTuft: '#57ab72',
+      grassHighlight: '#a5ddb2',
 
       // Tall Grass
-      tallGrassBase: '#308828',
-      tallGrassBlade: '#185018',
-      tallGrassMid: '#48a838',
-      tallGrassHighlight: '#80e058',
+      tallGrassBase: '#2f8a48',
+      tallGrassBlade: '#1d5c30',
+      tallGrassMid: '#4aa866',
+      tallGrassHighlight: '#8ad8a0',
 
-      // Sandy / Dirt Path
+      // Sandy / Dirt Path — darker edge so the path reads against the grass
       pathBase: '#f0d898',
       pathLight: '#f8e8b8',
       pathStone: '#d8b878',
       pathSpeck: '#c09858',
-      pathBorder: '#a87840',
+      pathBorder: '#8a5f30',
 
       // Trees & Canopy
       treeOutline: '#102c18',

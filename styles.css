@@ -116,9 +116,16 @@ body { display: flex; align-items: center; justify-content: center; }
 
 #world-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #78d050; }
 
-.overworld-hud { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; z-index: 4; }
+/* Overworld HUD, FireRed style: no permanent pills over the map. The
+   location name is a banner that shows on entering the area and fades
+   away (like FireRed's location banner); the trainer/medal pill lives
+   small and semi-transparent in the bottom-left corner, never over the
+   buildings at the top of the frame. */
+.overworld-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .hud-pill { background: rgba(24,30,38,0.84); color: var(--color-text-light); border: 1.5px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 3px 9px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.hud-status { border-color: var(--color-trainer-primary); }
+.hud-location { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); transition: opacity 0.8s ease; }
+.hud-location.hud-fade { opacity: 0; }
+.hud-status { position: absolute; left: 6px; bottom: 6px; border-color: var(--color-trainer-primary); font-size: 0.62rem; opacity: 0.85; }
 .hud-sep { opacity: 0.6; margin: 0 3px; }
 
 .toast { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); background: rgba(20,28,36,0.92); color: #fff; padding: 5px 12px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; border: 1.5px solid var(--color-hp-high); z-index: 30; pointer-events: none; white-space: nowrap; }

@@ -43,12 +43,44 @@
       const s = C.tileSize;
       const h = hash2d(tx, ty);
 
-      // Rich saturated base grass, subtle GBA checkerboard weave
+      // Muted FireRed base grass: the two checker tones are very close, so
+      // the weave is barely visible and the eye reads texture, not tiles.
       ctx.fillStyle = (tx + ty) % 2 === 0 ? Col.grassLight : Col.grassMid;
       ctx.fillRect(px, py, s, s);
       if ((tx + ty) % 2 === 1) {
-        ctx.fillStyle = 'rgba(32, 96, 24, 0.10)';
+        ctx.fillStyle = 'rgba(32, 96, 24, 0.05)';
         ctx.fillRect(px, py, s, s);
+      }
+
+      // Per-tile tone variant (deterministic): one tile in three is a touch
+      // darker, one in five a touch lighter — the meadow stops repeating
+      // the same flat green and reads as uneven ground like the reference.
+      if ((h % 3) === 0) {
+        ctx.fillStyle = 'rgba(28, 88, 40, 0.07)';
+        ctx.fillRect(px, py, s, s);
+      } else if ((h % 5) === 0) {
+        ctx.fillStyle = 'rgba(255, 255, 240, 0.05)';
+        ctx.fillRect(px, py, s, s);
+      }
+
+      // Bare dirt patch: a few tiles of the meadow show worn earth (FireRed
+      // grass is never one unbroken green — paths and clearings interrupt it).
+      if ((h % 29) === 0) {
+        ctx.fillStyle = '#c8a878';
+        ctx.fillRect(px + 3, py + 6, 6, 3);
+        ctx.fillRect(px + 8, py + 10, 5, 2);
+        ctx.fillStyle = '#b89058';
+        ctx.fillRect(px + 4, py + 7, 3, 1);
+        ctx.fillRect(px + 9, py + 11, 2, 1);
+        ctx.fillStyle = Col.pathStone;
+        ctx.fillRect(px + 11, py + 5, 2, 1);
+        ctx.fillRect(px + 5, py + 12, 2, 1);
+      } else if ((h % 37) === 0) {
+        ctx.fillStyle = '#d8b888';
+        ctx.fillRect(px + 6, py + 4, 4, 2);
+        ctx.fillRect(px + 3, py + 11, 3, 2);
+        ctx.fillStyle = '#b89058';
+        ctx.fillRect(px + 7, py + 5, 2, 1);
       }
 
       // Mottled dither patches for organic texture
@@ -136,6 +168,32 @@
       if ((h % 23) === 0) {
         ctx.fillStyle = '#c8c8b0';
         ctx.fillRect(px + ((h >> 3) % 12) + 2, py + ((h >> 15) % 11) + 3, 2, 1);
+      }
+
+      // Tiny wildflower cluster (red + yellow with white hearts): the
+      // reference meadow is dotted with small flower groups, not just the
+      // dedicated flower tiles — a few grass tiles carry a pair of blooms.
+      if ((h % 31) === 0) {
+        const fx = px + ((h >> 5) % 9) + 3;
+        const fy = py + ((h >> 11) % 9) + 3;
+        ctx.fillStyle = '#ff5a6e';
+        ctx.fillRect(fx, fy, 2, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fx, fy, 1, 1);
+        ctx.fillStyle = '#ffe838';
+        ctx.fillRect(fx + 4, fy + 3, 2, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fx + 4, fy + 3, 1, 1);
+      }
+      // Red flower patch like the clusters around the houses in the reference
+      if ((h % 43) === 0) {
+        const rx = px + ((h >> 7) % 10) + 2;
+        const ry = py + ((h >> 13) % 10) + 3;
+        ctx.fillStyle = '#e83858';
+        ctx.fillRect(rx, ry, 2, 2);
+        ctx.fillRect(rx + 3, ry + 2, 2, 2);
+        ctx.fillStyle = '#ff8a68';
+        ctx.fillRect(rx + 1, ry + 1, 1, 1);
       }
     }
 
@@ -347,58 +405,74 @@
 
     function drawTree(ctx, px, py, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
+      const h = hash2d(tx, ty);
+      // Three deterministic shapes — round (v0), tall & narrow (v1), wide
+      // & low (v2) — so the tree wall stops being a row of clones. The
+      // whole crown shifts/squashes as one through R(); trunk and shadow
+      // follow the shape (taller trunk, narrower shadow on v1, and the
+      // reverse on v2). Crown overhang at the top/sides is intentional:
+      // the tile above was already drawn, so the tree reads in front of it.
+      const variant = h % 3;
+      const dy = variant === 1 ? -2 : variant === 2 ? 1 : 0;
+      const dw = variant === 1 ? -2 : variant === 2 ? 2 : 0;
+      const sx = -dw / 2;
+      function R(x, y, w, hh) { ctx.fillRect(px + x + sx, py + y + dy, w + dw, hh); }
 
       // Soft cast shadow on ground
+      const shW = variant === 1 ? 10 : variant === 2 ? 14 : 12;
+      const shX = variant === 1 ? 3 : variant === 2 ? 1 : 2;
       ctx.fillStyle = Col.shadow;
-      ctx.fillRect(px + 2, py + 12, 12, 4);
-      ctx.fillRect(px + 4, py + 11, 8, 1);
+      ctx.fillRect(px + shX, py + 12, shW, 4);
+      ctx.fillRect(px + shX + 2, py + 11, shW - 4, 1);
 
-      // Textured bark trunk with root flare
+      // Textured bark trunk with root flare (taller on the tall tree)
+      const trunkTop = variant === 1 ? 8 : variant === 2 ? 11 : 10;
+      const trunkH = 16 - trunkTop;
       ctx.fillStyle = Col.treeOutline;
-      ctx.fillRect(px + 5, py + 10, 6, 6);
+      ctx.fillRect(px + 5, py + trunkTop, 6, trunkH);
       ctx.fillStyle = Col.treeTrunkDark;
-      ctx.fillRect(px + 6, py + 10, 4, 5);
+      ctx.fillRect(px + 6, py + trunkTop, 4, trunkH - 1);
       ctx.fillStyle = Col.treeTrunk;
-      ctx.fillRect(px + 6, py + 10, 3, 4);
+      ctx.fillRect(px + 6, py + trunkTop, 3, trunkH - 2);
       ctx.fillStyle = Col.treeTrunkLight;
-      ctx.fillRect(px + 7, py + 10, 1, 3);
+      ctx.fillRect(px + 7, py + trunkTop, 1, Math.max(2, trunkH - 3));
 
       // Outer dark canopy silhouette
       ctx.fillStyle = Col.treeOutline;
-      ctx.fillRect(px + 3, py, 10, 1);
-      ctx.fillRect(px + 1, py + 1, 14, 1);
-      ctx.fillRect(px, py + 2, 16, 8);
-      ctx.fillRect(px + 1, py + 10, 14, 2);
+      R(3, 0, 10, 1);
+      R(1, 1, 14, 1);
+      R(0, 2, 16, 8);
+      R(1, 10, 14, 2);
 
       // Deep shaded lower foliage
       ctx.fillStyle = Col.treeLeafDark;
-      ctx.fillRect(px + 2, py + 7, 12, 4);
-      ctx.fillRect(px + 1, py + 4, 14, 5);
+      R(2, 7, 12, 4);
+      R(1, 4, 14, 5);
 
       // Mid saturated emerald puffs
       ctx.fillStyle = Col.treeLeafMid;
-      ctx.fillRect(px + 2, py + 2, 12, 6);
-      ctx.fillRect(px + 4, py + 1, 8, 8);
+      R(2, 2, 12, 6);
+      R(4, 1, 8, 8);
 
       // Sunlit crown highlights
       ctx.fillStyle = Col.treeLeafLight;
-      ctx.fillRect(px + 3, py + 2, 6, 4);
-      ctx.fillRect(px + 8, py + 3, 4, 3);
-      ctx.fillRect(px + 5, py + 6, 3, 2);
+      R(3, 2, 6, 4);
+      R(8, 3, 4, 3);
+      R(5, 6, 3, 2);
 
       // Bright top leaf glints
       ctx.fillStyle = Col.treeLeafSun;
-      ctx.fillRect(px + 4, py + 2, 3, 2);
-      ctx.fillRect(px + 9, py + 3, 2, 1);
-      ctx.fillRect(px + 3, py + 4, 1, 1);
-      ctx.fillRect(px + 11, py + 5, 2, 1);
-      ctx.fillRect(px + 6, py + 1, 2, 1);
+      R(4, 2, 3, 2);
+      R(9, 3, 2, 1);
+      R(3, 4, 1, 1);
+      R(11, 5, 2, 1);
+      R(6, 1, 2, 1);
 
       // Deeper shaded underside of the canopy
       ctx.fillStyle = Col.treeLeafDark;
-      ctx.fillRect(px + 3, py + 10, 10, 2);
-      ctx.fillRect(px + 2, py + 9, 2, 1);
-      ctx.fillRect(px + 12, py + 9, 2, 1);
+      R(3, 10, 10, 2);
+      R(2, 9, 2, 1);
+      R(12, 9, 2, 1);
 
       // A drifting leaf or two beneath the canopy
       const lh = hash2d(tx + 31, ty + 17);
@@ -515,6 +589,14 @@
         ctx.fillRect(px + 11, py + 6, 1, 1);
       }
 
+      // Inner depth ring: dark water just inside the stone rim, so the
+      // pool has depth instead of reading as flat blue tiles.
+      ctx.fillStyle = Col.waterDeep;
+      if (!hasN) ctx.fillRect(px + 4, py + 4, s - 8, 1);
+      if (!hasS) ctx.fillRect(px + 4, py + s - 5, s - 8, 1);
+      if (!hasW) ctx.fillRect(px + 4, py + 4, 1, s - 8);
+      if (!hasE) ctx.fillRect(px + s - 5, py + 4, 1, s - 8);
+
       // Stone outer basin rims (auto-tiled for the 2x2 centerpiece)
       const rim = 3;
       if (!hasN) {
@@ -577,44 +659,65 @@
       if (!hasS && !hasW) cutCorner(px, py + s - 1, false, true);
       if (!hasS && !hasE) cutCorner(px + s - 1, py + s - 1, true, true);
 
-      // Central spout: stone pedestal island at the pool centre with an
-      // animated water jet. Each tile draws its own quarter of the island;
-      // the four quarters meet as one solid 8x8 island, and the top two
-      // tiles draw the single 2px jet rising from its centre.
+      // Central pedestal island: a 12x12 stone column at the pool centre
+      // (each tile draws its 6x6 quarter). The old 8x8 island read as a
+      // speck; this one anchors the fountain as the Alameda's centrepiece.
       let ix = -1;
       let iy = -1;
-      if (hasS && hasE) { ix = px + 12; iy = py + 12; }
-      else if (hasS && hasW) { ix = px; iy = py + 12; }
-      else if (hasN && hasE) { ix = px + 12; iy = py; }
+      if (hasS && hasE) { ix = px + 10; iy = py + 10; }
+      else if (hasS && hasW) { ix = px; iy = py + 10; }
+      else if (hasN && hasE) { ix = px + 10; iy = py; }
       else if (hasN && hasW) { ix = px; iy = py; }
       if (ix >= 0) {
-        // Pedestal quarter (stone with light top-left edge)
+        // Pedestal quarter (stone). Light falls on the island's OUTER
+        // top/left edges and shade on its OUTER right/bottom edges; the
+        // inner seams stay plain stone, so the four quarters read as one
+        // solid pedestal instead of four grey tiles.
+        const outerTop = hasS;    // this quarter is a top quarter
+        const outerBottom = hasN; // this quarter is a bottom quarter
+        const outerLeft = hasE;   // its tile has F to the east: left quarter
+        const outerRight = hasW;  // its tile has F to the west: right quarter
         ctx.fillStyle = Col.fountainOutline;
-        ctx.fillRect(ix, iy, 4, 4);
+        ctx.fillRect(ix, iy, 6, 6);
         ctx.fillStyle = Col.fountainStone;
-        ctx.fillRect(ix, iy, 4, 4);
+        ctx.fillRect(ix, iy, 6, 6);
         ctx.fillStyle = Col.fountainStoneLight;
-        ctx.fillRect(ix, iy, 4, 1);
-        ctx.fillRect(ix, iy, 1, 4);
+        if (outerTop) ctx.fillRect(ix, iy, 6, 1);
+        if (outerLeft) ctx.fillRect(ix, iy, 1, 6);
         ctx.fillStyle = Col.fountainStoneDark;
-        ctx.fillRect(ix + 3, iy, 1, 4);
-        ctx.fillRect(ix, iy + 3, 4, 1);
-        // Foam ring on the island
+        if (outerRight) ctx.fillRect(ix + 5, iy, 1, 6);
+        if (outerBottom) ctx.fillRect(ix, iy + 5, 6, 1);
+        // Foam ring where the water meets the stone
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(ix + 1, iy + 1, 1, 1);
-        ctx.fillRect(ix + 2, iy + 2, 1, 1);
+        ctx.fillRect(ix + 2, iy + 1, 2, 1);
+        ctx.fillRect(ix + 1, iy + 3, 1, 1);
       }
       if (hasS && (hasE || hasW)) {
-        // Jet: one 2px column rising from the island centre (top tiles only)
-        const jx = hasE ? px + 15 : px;
-        const jetH = 2 + (pulse % 3);
-        const jetTop = py + 12 - jetH;
+        // Jet: a tall animated column rising from the island centre (each
+        // top tile draws its half), with a white foam cap and droplets
+        // arcing out to both sides — the fountain finally reads as a
+        // fountain, not a pool. (Measured in the canvas: the old 4px jet
+        // was there but too thin to read against the ripples.)
+        const jx = hasE ? px + 13 : px;
+        const jetH = 6 + (pulse % 3);
+        const jetTop = py + 10 - jetH;
         ctx.fillStyle = Col.waterLight;
-        ctx.fillRect(jx, jetTop, 1, jetH);
+        ctx.fillRect(jx, jetTop, 3, jetH);
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(jx, jetTop, 1, 1);
-        if (pulse === 2) {
-          ctx.fillRect(jx + (hasE ? -1 : 1), jetTop + 1, 1, 1);
+        ctx.fillRect(jx, jetTop, 3, 2);
+        ctx.fillStyle = Col.waterLight;
+        if (pulse === 0) {
+          ctx.fillRect(jx - 2, jetTop + 2, 1, 1);
+          ctx.fillRect(jx + 4, jetTop + 3, 1, 1);
+          ctx.fillRect(jx - 3, jetTop + 5, 1, 1);
+        } else if (pulse === 1) {
+          ctx.fillRect(jx - 3, jetTop + 4, 1, 1);
+          ctx.fillRect(jx + 5, jetTop + 3, 1, 1);
+          ctx.fillRect(jx + 4, jetTop + 6, 1, 1);
+        } else {
+          ctx.fillRect(jx - 2, jetTop + 4, 1, 1);
+          ctx.fillRect(jx + 4, jetTop + 2, 1, 1);
+          ctx.fillRect(jx - 3, jetTop + 6, 1, 1);
         }
       }
     }
@@ -695,6 +798,14 @@
         ctx.fillStyle = pal.ridge;
         ctx.fillRect(px, py + 1, s, 1);
       }
+
+      // Sun from the top-left: a light edge on the left side of every roof
+      // tile and a shaded edge on the right — the roof stops being a flat
+      // red slab and each tile reads as a curved shingle row.
+      ctx.fillStyle = pal.light;
+      ctx.fillRect(px + 1, py + 2, 1, s - 4);
+      ctx.fillStyle = pal.dark;
+      ctx.fillRect(px + s - 2, py + 2, 1, s - 4);
 
       // Deep shaded eaves on lower roof edge
       if (!hasS) {
@@ -863,13 +974,30 @@
       const hasW = World.getTile(tx - 1, ty) === 'O';
       const hasE = World.getTile(tx + 1, ty) === 'O';
 
-      // Deep water base
-      ctx.fillStyle = Col.waterDeep;
+      // One smooth water surface: the whole tile is mid blue — the old
+      // 1px deep-blue inset around every tile drew a grid and the pond
+      // read as blue floor tiles. Depth comes from darker patches inside
+      // the water and a shadow band along the pond's lower edges instead.
+      ctx.fillStyle = Col.waterMid;
       ctx.fillRect(px, py, s, s);
 
-      // Mid blue water
-      ctx.fillStyle = Col.waterMid;
-      ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
+      // Darker deep-water patches (deterministic blobs, not a grid)
+      ctx.fillStyle = Col.waterDeep;
+      ctx.fillRect(px + ((h >> 2) % 9) + 2, py + ((h >> 5) % 9) + 2, 4, 2);
+      ctx.fillRect(px + ((h >> 8) % 10) + 1, py + ((h >> 11) % 8) + 6, 3, 2);
+      if ((h % 4) === 0) {
+        ctx.fillRect(px + ((h >> 14) % 8) + 4, py + ((h >> 17) % 8) + 3, 3, 3);
+      }
+
+      // Depth shadow along the pond's lower outer edges
+      if (!hasS) {
+        ctx.fillStyle = Col.waterDeep;
+        ctx.fillRect(px, py + s - 3, s, 2);
+      }
+      if (!hasE) {
+        ctx.fillStyle = Col.waterDeep;
+        ctx.fillRect(px + s - 3, py, 2, s);
+      }
 
       // Slow travelling ripple bands
       ctx.fillStyle = Col.waterLight;
@@ -1060,6 +1188,32 @@
       m: { wall: Col.housePurpleWall, shade: Col.housePurpleWallShade, trim: Col.housePurpleTrim, trimLight: Col.housePurpleTrimLight, door: '#6c4a28', doorLight: '#96703e', doorDark: '#4c3018' },
     };
 
+    // Park lamps (farolas) beside the main paths, FireRed style: a dark
+    // iron post with a warm glowing head. They stand on grass tiles next
+    // to the paths, so the map, collisions and walkable paths are untouched.
+    const LAMP_SPOTS = { '8,7': 1, '16,7': 1, '6,9': 1, '17,9': 1, '8,13': 1, '16,13': 1 };
+    function drawLamp(ctx, px, py) {
+      // Ground shadow at the base
+      ctx.fillStyle = Col.shadow;
+      ctx.fillRect(px + 4, py + 14, 8, 2);
+      // Iron post
+      ctx.fillStyle = '#2c3644';
+      ctx.fillRect(px + 7, py + 5, 2, 9);
+      ctx.fillStyle = '#5a6a7a';
+      ctx.fillRect(px + 7, py + 5, 1, 9);
+      // Lamp head: dark housing, warm glass, bright core
+      ctx.fillStyle = Col.outline;
+      ctx.fillRect(px + 5, py + 1, 6, 4);
+      ctx.fillStyle = '#ffe898';
+      ctx.fillRect(px + 6, py + 2, 4, 2);
+      ctx.fillStyle = '#fff8c8';
+      ctx.fillRect(px + 7, py + 2, 2, 1);
+      // A couple of warm glow dots around the glass
+      ctx.fillStyle = '#fff8c8';
+      ctx.fillRect(px + 4, py + 3, 1, 1);
+      ctx.fillRect(px + 11, py + 3, 1, 1);
+    }
+
     function drawTile(ctx, tile, px, py, timeMs, tx, ty) {
       if (tile === 'P') return drawSandPath(ctx, px, py, tx, ty);
       if (tile === 'G') return drawTallGrass(ctx, px, py, timeMs, tx, ty);
@@ -1079,6 +1233,11 @@
       if (tile === 'O') return drawPond(ctx, px, py, timeMs, tx, ty);
       if (tile === 'N') return drawFence(ctx, px, py, tx, ty);
       if (tile === 'U') return drawBush(ctx, px, py, tx, ty);
+      if (LAMP_SPOTS[tx + ',' + ty]) {
+        drawGrassBase(ctx, px, py, tx, ty);
+        drawLamp(ctx, px, py);
+        return;
+      }
       return drawGrassBase(ctx, px, py, tx, ty);
     }
 
@@ -1102,8 +1261,17 @@
       const px = state.visualPos.x * s;
       const py = state.visualPos.y * s;
 
+      // Camera bias near the top of the map: the PokéCenter roof (rows 2-3)
+      // was cut off when the player stood at the door, because a player-
+      // centred camera only shows rows 4+. Shifting the view up by up to
+      // 2 tiles (fading smoothly from row 11 up to row 7) keeps the whole
+      // building in frame when the player approaches it, and the player
+      // simply sits a little lower on screen — never centred on a cut roof.
+      const playerRow = Math.floor(state.visualPos.y);
+      const topBias = Math.max(0, Math.min(32, (11 - playerRow) * 8));
+
       let camX = Math.floor(px - C.width / 2 + s / 2);
-      let camY = Math.floor(py - C.height / 2 + s / 2);
+      let camY = Math.floor(py - C.height / 2 + s / 2 - topBias);
       camX = Math.max(0, Math.min(mapW - C.width, camX));
       camY = Math.max(0, Math.min(mapH - C.height, camY));
 
@@ -1125,9 +1293,12 @@
         }
       }
 
-      // Crisp GBA-style PokéCenter roof sign
-      const signX = 4 * s - camX - 10;
-      const signY = 3 * s - camY + 2;
+      // Crisp GBA-style PokéCenter sign — on the WALL above the door (row 4),
+      // not on the roof: the roof row sits at the very top of the frame when
+      // the player approaches and the sign was cut off there. On the facade,
+      // like FireRed's PokéCenter, it is always fully visible.
+      const signX = 5 * s - camX - 10;
+      const signY = 4 * s - camY + 2;
       oCtx.fillStyle = Col.pokecenterRoofOutline;
       oCtx.fillRect(signX - 1, signY - 1, 38, 12);
       oCtx.fillStyle = '#ffffff';
@@ -1211,10 +1382,14 @@
 
       // 1.25× camera zoom: crop 192×128 around the player and upscale to
       // the full 240×160 screen (nearest neighbour — hard pixels, no blur).
+      // The crop is biased up by the same topBias as the camera, so the
+      // extra rows the camera pulled in are actually shown (without this
+      // the crop's 32px clamp re-centred on the player and the roof stayed
+      // cut by half a tile).
       const pcx = px - camX + s / 2;
       const pcy = py - camY + s / 2;
       const zx = Math.max(0, Math.min(C.width - 192, Math.round(pcx - 96)));
-      const zy = Math.max(0, Math.min(C.height - 128, Math.round(pcy - 64)));
+      const zy = Math.max(0, Math.min(C.height - 128, Math.round(pcy - 64 - topBias)));
       wCtx.imageSmoothingEnabled = false;
       wCtx.clearRect(0, 0, C.width, C.height);
       wCtx.drawImage(offCanvas, zx, zy, 192, 128, 0, 0, C.width, C.height);
