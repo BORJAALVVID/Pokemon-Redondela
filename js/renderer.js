@@ -5,6 +5,7 @@
   const { canvas: C, colors: Col } = PokeRedondela.Tokens;
   const World = PokeRedondela.World;
   const Sprites = PokeRedondela.Sprites;
+  const MoveFx = PokeRedondela.MoveFx;
 
   /**
    * Dedicated 2D Canvas Renderer for Overworld (Alameda de Redondela)
@@ -1432,6 +1433,12 @@
             bCtx.globalAlpha = 1;
           }
         }
+      }
+
+      // Move effect (per-move animation): drawn over the sprites, before
+      // the flash overlay, while battle.anim.moveFx is active.
+      if (MoveFx && anim.moveFx && timeMs < anim.moveFx.until) {
+        MoveFx.draw(bCtx, anim.moveFx, timeMs);
       }
 
       // White flash (battle intro / capture flash).

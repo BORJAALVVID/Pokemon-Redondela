@@ -2,7 +2,7 @@
   'use strict';
 
   const PokeRedondela = global.PokeRedondela || (global.PokeRedondela = {});
-  const { Tokens, Storage, Audio, Data, World, BattleEngine, createRenderer, createUI } = PokeRedondela;
+  const { Tokens, Storage, Audio, Data, World, BattleEngine, MoveFx, createRenderer, createUI } = PokeRedondela;
 
   function bootGame() {
     const worldCanvas = global.document.getElementById('world-canvas');
@@ -537,10 +537,32 @@
       ui.setBattlePanelView('root', `¿Qué debería hacer ${battle.playerActive.name}?`, false);
     }
 
-    async function playMoveEvents(events, attackerSide) {
+    async function playMoveEvents(events, attackerSide, moveId) {
+      const moveDef = moveId ? Data.MOVES[moveId] : null;
+      // The move's own animation only plays when it actually landed: no
+      // "falló" message, and a damage/status impact (or a status move
+      // that hit). A paralysed Pokémon or a miss shows no effect (FireRed).
+      let landed = false;
+      if (moveDef) {
+        const missed = events.some((ev) => ev.type === 'message' && ev.text.indexOf('falló') >= 0);
+        const hasImpact = events.some((ev) => ev.type === 'damage' || ev.type === 'status' || ev.type === 'heal');
+        landed = !missed && (hasImpact || moveDef.category === 'status');
+      }
+      let fxPlayed = false;
       for (const ev of events) {
         if (ev.type === 'message') {
           await sayBattle(ev.text, 980);
+          // Right after the "¡X usó Y!" line, play the move's own
+          // animation (FireRed): effect first, then the impact below.
+          if (!fxPlayed && landed && moveDef && ev.text.indexOf('usó') >= 0) {
+            fxPlayed = true;
+            const fx = MoveFx.effectFor(moveId);
+            const now = global.performance.now();
+            battle.anim.moveFx = { moveId, kind: fx.kind, side: attackerSide, self: fx.self, start: now, until: now + fx.duration };
+            // Tap to skip the animation early, like mashing through text.
+            await waitBattleTap(fx.duration);
+            battle.anim.moveFx = null;
+          }
         } else if (ev.type === 'damage') {
           const now = global.performance.now();
           if (attackerSide === 'player') {
@@ -659,27 +681,27 @@
 
       if (first === 'player') {
         const pEv = BattleEngine.executeMove(battle.playerActive, battle.enemyActive, playerMove, battle.playerStages, battle.enemyStages);
-        await playMoveEvents(pEv, 'player');
+        await playMoveEvents(pEv, 'player', playerMove.id);
         if (battle.enemyActive.hp <= 0) {
           const ended = await handleEnemyFainted();
           if (!ended) showBattleRootMenu();
           return;
         }
         const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
-        await playMoveEvents(eEv, 'enemy');
+        await playMoveEvents(eEv, 'enemy', enemyMove.id);
         if (battle.playerActive.hp <= 0) {
           await handlePlayerFainted();
           return;
         }
       } else {
         const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
-        await playMoveEvents(eEv, 'enemy');
+        await playMoveEvents(eEv, 'enemy', enemyMove.id);
         if (battle.playerActive.hp <= 0) {
           await handlePlayerFainted();
           return;
         }
         const pEv = BattleEngine.executeMove(battle.playerActive, battle.enemyActive, playerMove, battle.playerStages, battle.enemyStages);
-        await playMoveEvents(pEv, 'player');
+        await playMoveEvents(pEv, 'player', playerMove.id);
         if (battle.enemyActive.hp <= 0) {
           const ended = await handleEnemyFainted();
           if (!ended) showBattleRootMenu();
@@ -693,7 +715,7 @@
     async function enemyFreeTurn() {
       const enemyMove = BattleEngine.chooseEnemyMove(battle.enemyActive, battle.playerActive);
       const eEv = BattleEngine.executeMove(battle.enemyActive, battle.playerActive, enemyMove, battle.enemyStages, battle.playerStages);
-      await playMoveEvents(eEv, 'enemy');
+      await playMoveEvents(eEv, 'enemy', enemyMove.id);
       if (battle.playerActive.hp <= 0) {
         await handlePlayerFainted();
         return;
