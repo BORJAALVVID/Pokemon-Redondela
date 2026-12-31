@@ -447,30 +447,39 @@
       ctx.fillRect(px + 11, py + 9, 1, 1);
     }
 
-    function drawTree(ctx, px, py, tx, ty) {
-      drawGrassBase(ctx, px, py, tx, ty);
-      const h = hash2d(tx, ty);
-      // Layered pine like the reference: pale lime tip, light green upper
-      // layers, dark green base, small trunk, dark shadow ellipse under
-      // each tree. One shape for every tree (the reference shows a row of
-      // identical pines); only the height varies by 2 px so a wall of them
-      // does not look stamped from a single tile. Original procedural art:
-      // the rows below are drawn from the reference's shapes, not copied.
-      const tall = (h % 2) === 0;
-      const top = tall ? -2 : 0;
-      // Canopy rows: [dy from canopy top, x0, x1, colour band]
-      const SUN = Col.treeLeafSun; // pale lime tip
-      const LIGHT = Col.treeLeafLight;
-      const MID = Col.treeLeafMid;
-      const DARK = Col.treeLeafDark;
-      const ROWS = [
-        [0, 7, 8, SUN], [1, 6, 9, SUN], [2, 5, 10, SUN],
-        [3, 5, 10, LIGHT], [4, 4, 11, LIGHT], [5, 4, 11, LIGHT],
-        [6, 3, 12, MID], [7, 3, 12, MID], [8, 2, 13, MID],
-        [9, 2, 13, DARK], [10, 1, 14, DARK], [11, 1, 14, DARK],
-        [12, 0, 15, DARK], [13, 1, 14, DARK],
-      ];
+    // Layered pine, ~2 tiles tall like the reference (each pine is almost
+    // 2 tiles high: ~1 tile wide, ~32 px tall). The canopy starts a full
+    // tile above the trunk's tile, so the tree reads at FireRed scale
+    // instead of the 1-tile shrub of the previous round. The drawing is
+    // split in two for correct depth: the base (grass, shadow, trunk and
+    // the canopy rows inside the tile) is drawn in the tile pass, while
+    // the overhanging canopy (the rows above the tile) is drawn as a
+    // Y-sorted entity, so a player walking in the tile directly above a
+    // tree is correctly hidden behind its canopy. Original procedural
+    // art, drawn from the reference's shapes, not copied.
+    // Canopy rows: [dy from canopy top, x0, x1, colour band 0-3]
+    const TREE_ROWS = [
+      [0, 7, 8, 0], [1, 6, 9, 0], [2, 6, 9, 0], [3, 5, 10, 0],
+      [4, 5, 10, 1], [5, 4, 11, 1], [6, 4, 11, 1], [7, 4, 11, 1],
+      [8, 3, 12, 2], [9, 3, 12, 2], [10, 3, 12, 2], [11, 2, 13, 2],
+      [12, 2, 13, 2], [13, 2, 13, 2],
+      [14, 1, 14, 3], [15, 1, 14, 3], [16, 1, 14, 3],
+      [17, 0, 15, 3], [18, 0, 15, 3], [19, 0, 15, 3],
+      [20, 1, 14, 3], [21, 1, 14, 3], [22, 2, 13, 3], [23, 2, 13, 3],
+      [24, 3, 12, 3], [25, 3, 12, 3], [26, 4, 11, 3], [27, 5, 10, 3],
+    ];
+    const TREE_BANDS = [Col.treeLeafSun, Col.treeLeafLight, Col.treeLeafMid, Col.treeLeafDark];
 
+    function treeTop(tx, ty) {
+      // Canopy tip: 16 px above the tile (17 for half the trees, so the
+      // wall does not look stamped from a single tile). Total tree height
+      // is ~32 px: tip at py-16/-17, shadow bottom at py+15.
+      return ((hash2d(tx, ty) % 2) === 0) ? -17 : -16;
+    }
+
+    function drawTreeBase(ctx, px, py, tx, ty) {
+      drawGrassBase(ctx, px, py, tx, ty);
+      const top = treeTop(tx, ty);
       // Dark shadow ellipse under the tree (drawn first: trunk and
       // canopy overlap it)
       ctx.fillStyle = '#14501e';
@@ -478,33 +487,23 @@
       ctx.fillRect(px + 1, py + 14, 14, 1);
       ctx.fillRect(px + 3, py + 15, 10, 1);
 
-      // Small trunk: 3 px wide, barely visible under the canopy
-      const trunkTop = top + 11;
-      const trunkH = 16 - trunkTop;
+      // Trunk: 3 px wide, from under the canopy down to the tile bottom.
+      // The canopy covers it down to py+11, so only ~5 px show.
       ctx.fillStyle = Col.treeTrunkDark;
-      ctx.fillRect(px + 7, py + trunkTop, 3, trunkH);
+      ctx.fillRect(px + 7, py + 8, 3, 8);
       ctx.fillStyle = Col.treeTrunk;
-      ctx.fillRect(px + 8, py + trunkTop, 1, trunkH);
+      ctx.fillRect(px + 8, py + 8, 1, 8);
       ctx.fillStyle = Col.treeTrunkLight;
-      ctx.fillRect(px + 8, py + trunkTop, 1, Math.max(1, trunkH - 2));
+      ctx.fillRect(px + 8, py + 8, 1, 6);
 
-      // Layered canopy, one row at a time
-      for (const [dy, x0, x1, col] of ROWS) {
-        ctx.fillStyle = col;
-        ctx.fillRect(px + x0, py + top + dy, x1 - x0 + 1, 1);
+      // Canopy rows inside this tile (screen y >= py). Rows above the
+      // tile are drawn by drawTreeCanopy in the entity pass.
+      for (const [dy, x0, x1, band] of TREE_ROWS) {
+        const y = py + top + dy;
+        if (y < py) continue;
+        ctx.fillStyle = TREE_BANDS[band];
+        ctx.fillRect(px + x0, y, x1 - x0 + 1, 1);
       }
-      // Dark scallop ticks at the bottom edge of each upper layer, so the
-      // tiers read as separate layers instead of one smooth triangle
-      ctx.fillStyle = DARK;
-      for (const dy of [2, 5, 8]) {
-        const row = ROWS[dy];
-        ctx.fillRect(px + row[1], py + top + dy, 1, 1);
-        ctx.fillRect(px + row[2], py + top + dy, 1, 1);
-      }
-      // Sunlit glints on the pale tip
-      ctx.fillStyle = '#d8f8a8';
-      ctx.fillRect(px + 6, py + top + 1, 2, 1);
-      ctx.fillRect(px + 9, py + top + 2, 1, 1);
 
       // A drifting leaf or two beneath the canopy
       const lh = hash2d(tx + 31, ty + 17);
@@ -529,6 +528,31 @@
         ctx.fillStyle = Col.fenceWood;
         ctx.fillRect(px + 1, py + 7, 1, 8);
       }
+    }
+
+    function drawTreeCanopy(ctx, px, py, tx, ty) {
+      // Canopy rows above this tile (screen y < py), drawn as a Y-sorted
+      // entity so they correctly cover a player standing right above the
+      // tree. Same rows and same height variant as the base.
+      const top = treeTop(tx, ty);
+      for (const [dy, x0, x1, band] of TREE_ROWS) {
+        const y = py + top + dy;
+        if (y >= py) continue;
+        ctx.fillStyle = TREE_BANDS[band];
+        ctx.fillRect(px + x0, y, x1 - x0 + 1, 1);
+      }
+      // Dark scallop ticks at the bottom edge of each upper layer, so the
+      // tiers read as separate layers instead of one smooth triangle
+      ctx.fillStyle = Col.treeLeafDark;
+      for (const dy of [3, 7, 13]) {
+        const row = TREE_ROWS[dy];
+        ctx.fillRect(px + row[1], py + top + dy, 1, 1);
+        ctx.fillRect(px + row[2], py + top + dy, 1, 1);
+      }
+      // Sunlit glints on the pale tip
+      ctx.fillStyle = '#d8f8a8';
+      ctx.fillRect(px + 6, py + top + 1, 2, 1);
+      ctx.fillRect(px + 9, py + top + 2, 1, 1);
     }
 
     function drawBench(ctx, px, py, tx, ty) {
@@ -854,24 +878,45 @@
       ctx.fillStyle = pal.base;
       ctx.fillRect(px, py, s, s);
 
-      // PokéCenter roof (reference): red TILE GRID — small squares over
-      // the whole roof, lighter at the top, darker at the sides and at
-      // the eaves. The orange/purple houses keep the shingle rows below.
+      // PokéCenter roof (reference): muted brick-red TILE GRID with BIG
+      // tiles (8 px grid, not the dense 4 px grid of the previous round),
+      // lighter at the top, darker at the sides and at the eaves. The
+      // roof is TALL: the top row overhangs 8 px above its tile, so the
+      // whole roof is 40 px (8 overhang + 2 rows) — over half the 72 px
+      // building, like the reference. The overhang paints over the
+      // viaduct row above, which is correct depth: the building stands
+      // in front of the viaduct. The orange/purple houses keep the
+      // shingle rows below.
       if (roofChar === 'R') {
-        ctx.fillStyle = '#b82020';
-        for (let gx = 4; gx < s; gx += 4) ctx.fillRect(px + gx, py, 1, s);
-        for (let gy = 4; gy < s; gy += 4) ctx.fillRect(px, py + gy, s, 1);
-        // Lighter sunlit top row
+        const leftEdge = World.getTile(tx - 1, ty) !== roofChar;
+        const rightEdge = World.getTile(tx + 1, ty) !== roofChar;
+        const topY = hasN ? py : py - 8;
+        const botY = py + s;
+        ctx.fillStyle = pal.base;
+        ctx.fillRect(px, topY, s, botY - topY);
+        // Big tile grid: lines every 8 px, globally aligned so the grid
+        // continues across tiles. Verticals at each tile's left edge and
+        // middle; horizontals every 8 px below the ridge.
+        ctx.fillStyle = pal.dark;
+        for (const gx of [0, 8]) ctx.fillRect(px + gx, topY, 1, botY - topY);
+        for (let gy = topY + 8; gy < botY; gy += 8) ctx.fillRect(px, gy, s, 1);
+        // Ridge highlight on the top edge (only the top roof row)
         if (!hasN) {
-          ctx.fillStyle = pal.light;
-          ctx.fillRect(px, py + 1, s, 2);
           ctx.fillStyle = pal.outline;
-          ctx.fillRect(px, py, s, 1);
+          ctx.fillRect(px, topY, s, 1);
+          ctx.fillStyle = pal.light;
+          ctx.fillRect(px, topY + 1, s, 2);
         }
-        // Darker side shading (the reference roof is darker at its edges)
-        ctx.fillStyle = 'rgba(88, 12, 12, 0.35)';
-        ctx.fillRect(px, py, 2, s);
-        ctx.fillRect(px + s - 2, py, 2, s);
+        // Darker side shading, only on the building's outer edges (the
+        // old per-tile shading striped the whole roof).
+        if (leftEdge) {
+          ctx.fillStyle = 'rgba(88, 32, 26, 0.35)';
+          ctx.fillRect(px, topY, 2, botY - topY);
+        }
+        if (rightEdge) {
+          ctx.fillStyle = 'rgba(88, 32, 26, 0.35)';
+          ctx.fillRect(px + s - 2, topY, 2, botY - topY);
+        }
         // Deep shaded eaves on lower roof edge
         if (!hasS) {
           ctx.fillStyle = pal.dark;
@@ -918,25 +963,6 @@
         ctx.fillStyle = pal.outline;
         ctx.fillRect(px, py + s - 1, s, 1);
       }
-    }
-
-    // Red "P.C." pixel letters for the PokéCenter facade (3×5 glyphs,
-    // drawn by hand so they stay crisp at 16 px — canvas text at this
-    // size blurs). Layout: P, dot, C, dot.
-    function drawPcLetters(ctx, px, py) {
-      const P = [[1, 1, 1], [1, 0, 1], [1, 1, 1], [1, 0, 0], [1, 0, 0]];
-      const Cc = [[1, 1, 1], [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 1]];
-      const ox = px + 2;
-      const oy = py + 5;
-      ctx.fillStyle = Col.pokecenterRoof;
-      for (let r = 0; r < 5; r++) {
-        for (let c = 0; c < 3; c++) {
-          if (P[r][c]) ctx.fillRect(ox + c, oy + r, 1, 1);
-          if (Cc[r][c]) ctx.fillRect(ox + 6 + c, oy + r, 1, 1);
-        }
-      }
-      ctx.fillRect(ox + 4, oy + 4, 1, 1);
-      ctx.fillRect(ox + 10, oy + 4, 1, 1);
     }
 
     // House walls, parameterised by palette. The middle tile of a 3-wide
@@ -1011,8 +1037,9 @@
         }
         const below = World.getTile(tx, ty + 1);
         if (leftEdge && below !== 'C' && below !== 'D') {
-          // Bottom-left facade tile: red "P.C." pixel letters, no window.
-          drawPcLetters(ctx, px, py);
+          // Bottom-left facade tile: no window — the big red "P.C."
+          // letters are drawn in the overlay pass (renderOverworld),
+          // at 2x scale, spanning into the next tile.
           return;
         }
       }
@@ -1068,6 +1095,25 @@
       ctx.fillRect(px, py + s - 2, s, 2);
       ctx.fillStyle = Col.pokecenterTrimLight;
       ctx.fillRect(px, py + s - 3, s, 1);
+    }
+
+    // Big red "P.C." pixel letters for the PokéCenter facade, drawn in
+    // the overlay pass (renderOverworld) at 2x scale — 10 px tall, 17 px
+    // wide — so they read like the reference instead of the tiny 3x5
+    // glyphs of the previous round. (x, y) are screen coords of the
+    // letters' top-left. Layout: P, dot, C. Hand-drawn glyphs so they
+    // stay crisp at this size — canvas text would blur.
+    function drawPcLettersBig(ctx, x, y) {
+      const P = [[1, 1, 1], [1, 0, 1], [1, 1, 1], [1, 0, 0], [1, 0, 0]];
+      const Cc = [[1, 1, 1], [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 1]];
+      ctx.fillStyle = Col.pokecenterRoof;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (P[r][c]) ctx.fillRect(x + c * 2, y + r * 2, 2, 2);
+          if (Cc[r][c]) ctx.fillRect(x + 11 + c * 2, y + r * 2, 2, 2);
+        }
+      }
+      ctx.fillRect(x + 8, y + 8, 2, 2);
     }
 
     function drawSign(ctx, px, py, tx, ty) {
@@ -1317,7 +1363,7 @@
     }
 
     const ROOF_PALS = {
-      R: { base: Col.pokecenterRoof, light: Col.pokecenterRoofLight, dark: Col.pokecenterRoofDark, outline: Col.pokecenterRoofOutline, ridge: '#ff9888' },
+      R: { base: Col.pokecenterRoof, light: Col.pokecenterRoofLight, dark: Col.pokecenterRoofDark, outline: Col.pokecenterRoofOutline, ridge: '#e8a08e' },
       A: { base: Col.houseOrangeRoof, light: Col.houseOrangeRoofLight, dark: Col.houseOrangeRoofDark, outline: Col.houseOrangeRoofOutline, ridge: '#ffc890' },
       M: { base: Col.housePurpleRoof, light: Col.housePurpleRoofLight, dark: Col.housePurpleRoofDark, outline: Col.housePurpleRoofOutline, ridge: '#d8a8f8' },
     };
@@ -1357,7 +1403,7 @@
       if (tile === 'P') return drawSandPath(ctx, px, py, tx, ty);
       if (tile === 'G') return drawTallGrass(ctx, px, py, timeMs, tx, ty);
       if (tile === 'W') return drawFlowers(ctx, px, py, timeMs, tx, ty);
-      if (tile === 'T') return drawTree(ctx, px, py, tx, ty);
+      if (tile === 'T') return drawTreeBase(ctx, px, py, tx, ty);
       if (tile === 'B') return drawBench(ctx, px, py, tx, ty);
       if (tile === 'F') return drawFountain(ctx, px, py, timeMs, tx, ty);
       if (tile === 'V') return drawViaduct(ctx, px, py, tx, ty);
@@ -1427,26 +1473,30 @@
       const startRow = Math.max(0, Math.floor(camY / s));
       const endRow = Math.min(World.getMapHeight() - 1, Math.ceil((camY + C.height) / s));
 
+      // Visible trees, for their overhanging canopies (drawn as Y-sorted
+      // entities below, so they cover a player standing right above).
+      const visibleTrees = [];
       for (let ty = startRow; ty <= endRow; ty++) {
         for (let tx = startCol; tx <= endCol; tx++) {
           const tile = World.getTile(tx, ty);
           drawTile(oCtx, tile, tx * s - camX, ty * s - camY, timeMs, tx, ty);
+          if (tile === 'T') visibleTrees.push({ tx, ty, px: tx * s - camX, py: ty * s - camY });
         }
       }
 
-      // Big Poké Ball sign on the facade above the door (reference):
-      // white mount, red top half, white bottom half, red centre button.
-      // Centred on the door (col 5), overlapping the roof's lower edge
-      // like FireRed's PokéCenter sign — on the facade, not the roof, so
-      // it is always fully visible when the player approaches.
+      // Poké Ball sign on the facade above the door (reference): SMALL —
+      // the ball is ~1/5 of the 80 px building width (16 px), centred on
+      // the door, overlapping the roof's lower edge only slightly. The
+      // previous round's 24 px ball covered half the facade. White mount,
+      // red top half, white bottom half, red centre button.
       const ballCX = 5 * s - camX + 8;
       const ballCY = 4 * s - camY + 2;
-      const ballR = 12;
+      const ballR = 8;
       // White mount bar behind the ball
       oCtx.fillStyle = Col.pokecenterRoofOutline;
-      oCtx.fillRect(ballCX - 17, ballCY - 5, 34, 10);
+      oCtx.fillRect(ballCX - 12, ballCY - 4, 24, 8);
       oCtx.fillStyle = '#ffffff';
-      oCtx.fillRect(ballCX - 16, ballCY - 4, 32, 8);
+      oCtx.fillRect(ballCX - 11, ballCY - 3, 22, 6);
       // Ball: dark rim first (1 px larger), then red top / white bottom
       for (let dy = -ballR - 1; dy <= ballR + 1; dy++) {
         const half = Math.floor(Math.sqrt((ballR + 1) * (ballR + 1) - dy * dy));
@@ -1460,14 +1510,19 @@
       }
       // Centre button: white ring, dark edge, red middle
       oCtx.fillStyle = '#ffffff';
-      oCtx.fillRect(ballCX - 3, ballCY - 3, 7, 7);
+      oCtx.fillRect(ballCX - 2, ballCY - 2, 5, 5);
       oCtx.fillStyle = Col.outline;
-      oCtx.fillRect(ballCX - 3, ballCY - 3, 7, 1);
-      oCtx.fillRect(ballCX - 3, ballCY + 3, 7, 1);
-      oCtx.fillRect(ballCX - 3, ballCY - 3, 1, 7);
-      oCtx.fillRect(ballCX + 3, ballCY - 3, 1, 7);
+      oCtx.fillRect(ballCX - 2, ballCY - 2, 5, 1);
+      oCtx.fillRect(ballCX - 2, ballCY + 2, 5, 1);
+      oCtx.fillRect(ballCX - 2, ballCY - 2, 1, 5);
+      oCtx.fillRect(ballCX + 2, ballCY - 2, 1, 5);
       oCtx.fillStyle = Col.pokecenterRoof;
       oCtx.fillRect(ballCX - 1, ballCY - 1, 3, 3);
+
+      // Big red "P.C." letters on the lower-left facade (reference):
+      // 2x glyphs, 10 px tall, starting 1 px inside the building's left
+      // edge (map x 49) and 3 px into the bottom facade row (map y 83).
+      drawPcLettersBig(oCtx, 49 - camX, 83 - camY);
 
       // Characters are real PNG sprites (48×60 art, drawn at 24×30 =
       // an exact 2:1), bottom-aligned to their tile: the sprite overhangs
@@ -1503,6 +1558,17 @@
           }
         },
       }));
+
+      // Tree canopies above their tiles, Y-sorted with the characters:
+      // a canopy covers a player standing right above its tree, and the
+      // decorative Pokémon perched on trees (pushed after these) stay
+      // visible on top of the canopy.
+      for (const t of visibleTrees) {
+        entities.push({
+          y: t.ty,
+          draw: () => drawTreeCanopy(oCtx, t.px, t.py, t.tx, t.ty),
+        });
+      }
 
       // Decorative world Pokémon (pond, trees, bushes, bench, fence):
       // small, bobbing, purely scenic — they never block or talk.

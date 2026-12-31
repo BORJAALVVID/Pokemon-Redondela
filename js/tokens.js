@@ -81,10 +81,14 @@
       waterFoam: '#f0fbff',
 
       // Pokémon Center (vivid crimson roof + cream stucco)
-      pokecenterRoof: '#e83028',
-      pokecenterRoofLight: '#ff6858',
-      pokecenterRoofDark: '#a81818',
-      pokecenterRoofOutline: '#580c0c',
+      // PokéCenter reds — MUTED brick red, sampled from the reference
+      // (roof field ~#e68875, ball ~#c86262): a dusty salmon-brick, not a
+      // vivid pure red. The old #e83028 was far too bright. Used for the
+      // roof, the Poké Ball sign and the "P.C." letters alike.
+      pokecenterRoof: '#de7d6e',
+      pokecenterRoofLight: '#eda996',
+      pokecenterRoofDark: '#a64b41',
+      pokecenterRoofOutline: '#71332b',
       pokecenterWall: '#f8f4e8',
       pokecenterWallShade: '#dfd8c4',
       pokecenterTrim: '#405064',

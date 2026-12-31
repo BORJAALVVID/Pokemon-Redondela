@@ -55,12 +55,13 @@
       id: 'enfermera',
       name: 'Enfermera Joy',
       sprite: 'nurse',
-      // Antes estaba en (5,6), justo delante de la puerta (5,5): la puerta era
-      // inalcanzable porque la baldosa (5,6) la ocupaba ella. Ahora está a un
-      // lado del camino y se puede hablar con la puerta desde (5,6).
-      x: 4,
+      // Está al otro lado del camino (6,6), mirando a la puerta: antes
+      // estaba en (4,6), justo donde caen las letras "P.C." ampliadas a
+      // 2x de la fachada, y su cabeza las tapaba. La puerta sigue siendo
+      // alcanzable desde (5,6) y el respawn del Centro (4,6) queda libre.
+      x: 6,
       y: 6,
-      dir: 'right',
+      dir: 'left',
       role: 'healer',
     },
     {
