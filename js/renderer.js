@@ -1709,10 +1709,16 @@
         MoveFx.draw(bCtx, anim.moveFx, timeMs);
       }
 
-      // White flash (battle intro / capture flash).
+      // White flash (battle intro / capture flash). The fade must run over
+      // the flash's own duration: the ball-arc flash lasts 720ms, and the
+      // old hardcoded /220 made its alpha exceed 1 (clamped to solid white)
+      // for the first ~500ms — the whole arena went blank white exactly
+      // while the ball arced in. flashDuration is set next to flashUntil.
       if (anim.flashUntil && timeMs < anim.flashUntil) {
-        const t = 1 - (anim.flashUntil - timeMs) / 220;
-        bCtx.fillStyle = `rgba(255,255,255,${(1 - t).toFixed(2)})`;
+        const flashDur = anim.flashDuration || 220;
+        const t = 1 - (anim.flashUntil - timeMs) / flashDur;
+        const alpha = Math.min(1, Math.max(0, 1 - t));
+        bCtx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
         bCtx.fillRect(0, 0, w, h);
       }
 

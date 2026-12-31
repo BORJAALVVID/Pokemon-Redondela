@@ -513,6 +513,7 @@
       const introNow = global.performance.now();
       battle.anim.introEnemyUntil = introNow + 450;
       battle.anim.flashUntil = introNow + 220;
+      battle.anim.flashDuration = 220;
 
       if (battle.isTrainer) {
         await sayBattle(`¡${battle.trainerTitle} te desafía! Sacó a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level}).`, 1350);
@@ -525,6 +526,7 @@
       battle.anim.ballArc = { start: ballStart, until: ballStart + 500 };
       battle.anim.playerHiddenUntil = ballStart + 500;
       battle.anim.flashUntil = ballStart + 720;
+      battle.anim.flashDuration = 720;
       Audio.sfx.pokeball();
       await waitBattleTap(620);
       await sayBattle(`¡Adelante, ${battle.playerActive.name}!`, 900);
