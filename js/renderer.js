@@ -18,10 +18,14 @@
     bCtx.imageSmoothingEnabled = false;
 
     // Offscreen world buffer: the overworld is rendered at native 240×160
-    // and then a 192×128 crop around the player is upscaled to 240×160
-    // (nearest neighbour, crisp). That is the 1.25× camera zoom: fewer
-    // tiles on screen (12×8), tiles and characters 25% bigger, so the
-    // world reads like the dense reference instead of a tiny diorama.
+    // and blitted 1:1 to the screen (no zoom). That is the authentic GBA
+    // framing — 15×10 tiles, like FireRed. The old 1.25× zoom (a 192×128
+    // crop upscaled to 240×160) only showed 12×8 tiles, so with the
+    // player on the path below the PokéCenter the roof could never fit
+    // together with the player: no bias could fix it, the player sprite
+    // itself was pushed off the bottom. At 1:1 the whole building fits
+    // with the top bias, in both orientations (the canvas is always
+    // 240×160; landscape/portrait only scale it).
     const offCanvas = global.document.createElement('canvas');
     offCanvas.width = C.width;
     offCanvas.height = C.height;
@@ -406,73 +410,75 @@
     function drawTree(ctx, px, py, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
       const h = hash2d(tx, ty);
-      // Three deterministic shapes — round (v0), tall & narrow (v1), wide
-      // & low (v2) — so the tree wall stops being a row of clones. The
-      // whole crown shifts/squashes as one through R(); trunk and shadow
-      // follow the shape (taller trunk, narrower shadow on v1, and the
-      // reverse on v2). Crown overhang at the top/sides is intentional:
-      // the tile above was already drawn, so the tree reads in front of it.
-      const variant = h % 3;
-      const dy = variant === 1 ? -2 : variant === 2 ? 1 : 0;
-      const dw = variant === 1 ? -2 : variant === 2 ? 2 : 0;
-      const sx = -dw / 2;
-      function R(x, y, w, hh) { ctx.fillRect(px + x + sx, py + y + dy, w + dw, hh); }
+      // Four genuinely distinct silhouettes — not a 2 px shift of the same
+      // crown (that read as clones at game scale). Each variant differs in
+      // canopy width AND height AND trunk position, so neighbouring trees
+      // are visibly different trees:
+      //   v0 roble grande: full 16-wide round crown, centred trunk
+      //   v1 pino alto: narrow 10-wide crown, 2 px overhang above the tile,
+      //      pointed top, long trunk — clearly taller and thinner
+      //   v2 roble ancho: full-width crown but low (starts at y=3), trunk
+      //      off-centre to the left — clearly squat and lopsided
+      //   v3 copa pequeña: small 12-wide crown starting at y=4, short
+      //      trunk — clearly a young/bushy tree
+      // A rounded-blob helper draws each layer (outline, dark, mid) so the
+      // shapes are real silhouettes, not the same rects shifted by 2 px.
+      const V = [
+        { x0: 0, x1: 15, top: 0, bot: 12, trunkX: 6, trunkTop: 10, shW: 12, shX: 2, pointed: false, hi: [[3, 2, 6, 4], [8, 3, 4, 3]] },
+        { x0: 3, x1: 12, top: -2, bot: 13, trunkX: 7, trunkTop: 8, shW: 9, shX: 4, pointed: true, hi: [[5, 0, 3, 3], [6, 4, 2, 2]] },
+        { x0: 0, x1: 15, top: 3, bot: 11, trunkX: 3, trunkTop: 11, shW: 14, shX: 1, pointed: false, hi: [[2, 4, 5, 2], [9, 5, 4, 2]] },
+        { x0: 2, x1: 13, top: 4, bot: 12, trunkX: 7, trunkTop: 12, shW: 10, shX: 3, pointed: false, hi: [[4, 5, 4, 2], [8, 6, 3, 2]] },
+      ][h % 4];
+      function blob(x0, x1, top, bot, pointed) {
+        for (let y = top; y <= bot; y++) {
+          let inset = 0;
+          if (y === top || y === bot) inset = 2;
+          else if (y === top + 1 || y === bot - 1) inset = 1;
+          if (pointed && y < top + 4) inset += Math.max(0, 3 - (y - top));
+          ctx.fillRect(px + x0 + inset, py + y, x1 - x0 + 1 - inset * 2, 1);
+        }
+      }
 
       // Soft cast shadow on ground
-      const shW = variant === 1 ? 10 : variant === 2 ? 14 : 12;
-      const shX = variant === 1 ? 3 : variant === 2 ? 1 : 2;
       ctx.fillStyle = Col.shadow;
-      ctx.fillRect(px + shX, py + 12, shW, 4);
-      ctx.fillRect(px + shX + 2, py + 11, shW - 4, 1);
+      ctx.fillRect(px + V.shX, py + 12, V.shW, 4);
+      ctx.fillRect(px + V.shX + 2, py + 11, V.shW - 4, 1);
 
-      // Textured bark trunk with root flare (taller on the tall tree)
-      const trunkTop = variant === 1 ? 8 : variant === 2 ? 11 : 10;
-      const trunkH = 16 - trunkTop;
+      // Textured bark trunk with root flare (longer on the tall pine)
+      const trunkH = 16 - V.trunkTop;
       ctx.fillStyle = Col.treeOutline;
-      ctx.fillRect(px + 5, py + trunkTop, 6, trunkH);
+      ctx.fillRect(px + V.trunkX - 1, py + V.trunkTop, 6, trunkH);
       ctx.fillStyle = Col.treeTrunkDark;
-      ctx.fillRect(px + 6, py + trunkTop, 4, trunkH - 1);
+      ctx.fillRect(px + V.trunkX, py + V.trunkTop, 4, trunkH - 1);
       ctx.fillStyle = Col.treeTrunk;
-      ctx.fillRect(px + 6, py + trunkTop, 3, trunkH - 2);
+      ctx.fillRect(px + V.trunkX, py + V.trunkTop, 3, trunkH - 2);
       ctx.fillStyle = Col.treeTrunkLight;
-      ctx.fillRect(px + 7, py + trunkTop, 1, Math.max(2, trunkH - 3));
+      ctx.fillRect(px + V.trunkX + 1, py + V.trunkTop, 1, Math.max(2, trunkH - 3));
 
       // Outer dark canopy silhouette
       ctx.fillStyle = Col.treeOutline;
-      R(3, 0, 10, 1);
-      R(1, 1, 14, 1);
-      R(0, 2, 16, 8);
-      R(1, 10, 14, 2);
+      blob(V.x0, V.x1, V.top, V.bot, V.pointed);
 
-      // Deep shaded lower foliage
+      // Deep shaded lower foliage (inset, shifted down)
       ctx.fillStyle = Col.treeLeafDark;
-      R(2, 7, 12, 4);
-      R(1, 4, 14, 5);
+      blob(V.x0 + 1, V.x1 - 1, V.top + 3, V.bot, V.pointed);
 
-      // Mid saturated emerald puffs
+      // Mid saturated emerald puffs (inset more)
       ctx.fillStyle = Col.treeLeafMid;
-      R(2, 2, 12, 6);
-      R(4, 1, 8, 8);
+      blob(V.x0 + 2, V.x1 - 2, V.top + 1, V.bot - 2, V.pointed);
 
-      // Sunlit crown highlights
+      // Sunlit crown highlights (variant-specific spots)
       ctx.fillStyle = Col.treeLeafLight;
-      R(3, 2, 6, 4);
-      R(8, 3, 4, 3);
-      R(5, 6, 3, 2);
+      for (const [hx, hy, hw, hh] of V.hi) ctx.fillRect(px + hx, py + hy, hw, hh);
 
       // Bright top leaf glints
       ctx.fillStyle = Col.treeLeafSun;
-      R(4, 2, 3, 2);
-      R(9, 3, 2, 1);
-      R(3, 4, 1, 1);
-      R(11, 5, 2, 1);
-      R(6, 1, 2, 1);
+      ctx.fillRect(px + V.x0 + 3, py + Math.max(0, V.top + 1), 2, 1);
+      ctx.fillRect(px + V.x1 - 4, py + V.top + 2, 2, 1);
 
       // Deeper shaded underside of the canopy
       ctx.fillStyle = Col.treeLeafDark;
-      R(3, 10, 10, 2);
-      R(2, 9, 2, 1);
-      R(12, 9, 2, 1);
+      ctx.fillRect(px + V.x0 + 2, py + V.bot - 1, V.x1 - V.x0 - 3, 1);
 
       // A drifting leaf or two beneath the canopy
       const lh = hash2d(tx + 31, ty + 17);
@@ -640,17 +646,21 @@
         ctx.fillRect(px + s - 1, py, 1, s);
       }
 
-      // Rounded outer corners: cut the sharp 90-degree corners back to sand
-      // so the 2x2 pool reads as a round basin, not a blue square.
+      // Rounded outer corners: cut the sharp 90-degree corners back to
+      // sand so the 2x2 pool reads as a round basin, not a blue square.
+      // The cut is deep (5 px) so the basin is visibly oval at game scale.
       function cutCorner(cx, cy, flipX, flipY) {
         const sx = flipX ? -1 : 1;
         const sy = flipY ? -1 : 1;
         ctx.fillStyle = Col.pathBase;
-        ctx.fillRect(cx, cy, 3 * sx, 1 * sy);
-        ctx.fillRect(cx, cy + sy, 3 * sx, 1 * sy);
-        ctx.fillRect(cx, cy + 2 * sy, 2 * sx, 1 * sy);
+        ctx.fillRect(cx, cy, 5 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + sy, 5 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + 2 * sy, 4 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + 3 * sy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + 4 * sy, 2 * sx, 1 * sy);
         ctx.fillStyle = Col.pathLight;
-        ctx.fillRect(cx, cy, 2 * sx, 1 * sy);
+        ctx.fillRect(cx, cy, 3 * sx, 1 * sy);
+        ctx.fillRect(cx, cy + sy, 2 * sx, 1 * sy);
         ctx.fillStyle = Col.grassLight;
         ctx.fillRect(cx, cy, 1 * sx, 1 * sy);
       }
@@ -659,14 +669,16 @@
       if (!hasS && !hasW) cutCorner(px, py + s - 1, false, true);
       if (!hasS && !hasE) cutCorner(px + s - 1, py + s - 1, true, true);
 
-      // Central pedestal island: a 12x12 stone column at the pool centre
-      // (each tile draws its 6x6 quarter). The old 8x8 island read as a
-      // speck; this one anchors the fountain as the Alameda's centrepiece.
+      // Central pedestal island: a 16x16 stone column at the pool centre
+      // (each tile draws its 8x8 quarter). The old 12x12 island read as a
+      // grey speck; this one has real presence and anchors the fountain
+      // as the Alameda's centrepiece, with a foam ring where it meets
+      // the water.
       let ix = -1;
       let iy = -1;
-      if (hasS && hasE) { ix = px + 10; iy = py + 10; }
-      else if (hasS && hasW) { ix = px; iy = py + 10; }
-      else if (hasN && hasE) { ix = px + 10; iy = py; }
+      if (hasS && hasE) { ix = px + 8; iy = py + 8; }
+      else if (hasS && hasW) { ix = px; iy = py + 8; }
+      else if (hasN && hasE) { ix = px + 8; iy = py; }
       else if (hasN && hasW) { ix = px; iy = py; }
       if (ix >= 0) {
         // Pedestal quarter (stone). Light falls on the island's OUTER
@@ -678,46 +690,84 @@
         const outerLeft = hasE;   // its tile has F to the east: left quarter
         const outerRight = hasW;  // its tile has F to the west: right quarter
         ctx.fillStyle = Col.fountainOutline;
-        ctx.fillRect(ix, iy, 6, 6);
+        ctx.fillRect(ix, iy, 8, 8);
         ctx.fillStyle = Col.fountainStone;
-        ctx.fillRect(ix, iy, 6, 6);
+        ctx.fillRect(ix, iy, 8, 8);
         ctx.fillStyle = Col.fountainStoneLight;
-        if (outerTop) ctx.fillRect(ix, iy, 6, 1);
-        if (outerLeft) ctx.fillRect(ix, iy, 1, 6);
+        if (outerTop) ctx.fillRect(ix, iy, 8, 1);
+        if (outerLeft) ctx.fillRect(ix, iy, 1, 8);
         ctx.fillStyle = Col.fountainStoneDark;
-        if (outerRight) ctx.fillRect(ix + 5, iy, 1, 6);
-        if (outerBottom) ctx.fillRect(ix, iy + 5, 6, 1);
-        // Foam ring where the water meets the stone
+        if (outerRight) ctx.fillRect(ix + 7, iy, 1, 8);
+        if (outerBottom) ctx.fillRect(ix, iy + 7, 8, 1);
+        // Foam ring where the water meets the stone (on the water side)
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(ix + 2, iy + 1, 2, 1);
-        ctx.fillRect(ix + 1, iy + 3, 1, 1);
+        if (outerTop) ctx.fillRect(ix, iy - 1, 8, 1);
+        if (outerBottom) ctx.fillRect(ix, iy + 8, 8, 1);
+        if (outerLeft) ctx.fillRect(ix - 1, iy, 1, 8);
+        if (outerRight) ctx.fillRect(ix + 8, iy, 1, 8);
       }
+
+      // One ripple ring around the pedestal, expanding with the pulse:
+      // the water band between pedestal and rim is only 4 px wide, so a
+      // single ring (offset alternating 3/4 px, bright/dim alternating)
+      // is all that fits without painting over the stone rim. Each tile
+      // draws the ring segments that fall inside it (basin coords are
+      // 0..31 across the 2x2; this tile covers its own 16x16 part).
+      function ringSegH(basinY, basinX0, basinX1, color) {
+        const lx0 = Math.max(0, basinX0 - (hasW ? 16 : 0));
+        const lx1 = Math.min(15, basinX1 - (hasW ? 16 : 0));
+        const ly = basinY - (hasS ? 0 : 16);
+        if (lx1 < lx0 || ly < 0 || ly > 15) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(px + lx0, py + ly, lx1 - lx0 + 1, 1);
+      }
+      function ringSegV(basinX, basinY0, basinY1, color) {
+        const lx = basinX - (hasW ? 16 : 0);
+        const ly0 = Math.max(0, basinY0 - (hasS ? 0 : 16));
+        const ly1 = Math.min(15, basinY1 - (hasS ? 0 : 16));
+        if (lx < 0 || lx > 15 || ly1 < ly0) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(px + lx, py + ly0, 1, ly1 - ly0 + 1);
+      }
+      const ringO = 3 + (pulse % 2);
+      const ringCol = pulse === 1 ? Col.waterMid : Col.waterLight;
+      ringSegH(8 - ringO, 8 - ringO, 23 + ringO, ringCol);
+      ringSegH(23 + ringO, 8 - ringO, 23 + ringO, ringCol);
+      ringSegV(8 - ringO, 8 - ringO, 23 + ringO, ringCol);
+      ringSegV(23 + ringO, 8 - ringO, 23 + ringO, ringCol);
+
       if (hasS && (hasE || hasW)) {
-        // Jet: a tall animated column rising from the island centre (each
-        // top tile draws its half), with a white foam cap and droplets
-        // arcing out to both sides — the fountain finally reads as a
-        // fountain, not a pool. (Measured in the canvas: the old 4px jet
-        // was there but too thin to read against the ripples.)
-        const jx = hasE ? px + 13 : px;
-        const jetH = 6 + (pulse % 3);
-        const jetTop = py + 10 - jetH;
+        // Jet: a tall column rising from the island centre (each top tile
+        // draws its 4 px half, 8 px wide in total), 12-14 px above the
+        // pedestal — it overhangs into the path tile above, like a tree
+        // canopy, so it cannot be missed. Bright white foam core with a
+        // light-blue column and a 3 px foam cap, plus droplets arcing out
+        // to both sides. The old 6 px thin blue jet was invisible against
+        // the grey pedestal; this one reads as a fountain from anywhere.
+        const jx = hasE ? px + 12 : px;
+        const jetH = 12 + (pulse % 3);
+        const jetTop = py + 8 - jetH;
+        // Column: light-blue sides, bright foam core. The left half
+        // starts its core at jx+1 (basin 13-15) and the right half at jx
+        // (basin 16-18), so the two halves join into one continuous
+        // 6 px white core instead of two stripes with a blue gap.
         ctx.fillStyle = Col.waterLight;
-        ctx.fillRect(jx, jetTop, 3, jetH);
+        ctx.fillRect(jx, jetTop + 3, 4, jetH - 3);
         ctx.fillStyle = Col.waterFoam;
-        ctx.fillRect(jx, jetTop, 3, 2);
+        ctx.fillRect(hasE ? jx + 1 : jx, jetTop + 3, 3, jetH - 3);
+        // Foam cap (3 px tall, slightly wider than the column)
+        ctx.fillStyle = Col.waterFoam;
+        ctx.fillRect(jx - 1, jetTop, 6, 2);
+        ctx.fillRect(jx, jetTop + 2, 4, 1);
+        // Droplets arcing out to both sides, animated by pulse
         ctx.fillStyle = Col.waterLight;
-        if (pulse === 0) {
-          ctx.fillRect(jx - 2, jetTop + 2, 1, 1);
-          ctx.fillRect(jx + 4, jetTop + 3, 1, 1);
-          ctx.fillRect(jx - 3, jetTop + 5, 1, 1);
-        } else if (pulse === 1) {
-          ctx.fillRect(jx - 3, jetTop + 4, 1, 1);
-          ctx.fillRect(jx + 5, jetTop + 3, 1, 1);
-          ctx.fillRect(jx + 4, jetTop + 6, 1, 1);
-        } else {
-          ctx.fillRect(jx - 2, jetTop + 4, 1, 1);
-          ctx.fillRect(jx + 4, jetTop + 2, 1, 1);
-          ctx.fillRect(jx - 3, jetTop + 6, 1, 1);
+        const dropSets = [
+          [[-3, 3], [5, 4], [-5, 6], [6, 7]],
+          [[-4, 5], [6, 3], [-6, 7], [5, 8]],
+          [[-3, 5], [5, 6], [-6, 4], [6, 6]],
+        ][pulse];
+        for (const [dx, dy] of dropSets) {
+          ctx.fillRect(jx + dx + (hasE ? 2 : 1), jetTop + dy, 1, 1);
         }
       }
     }
@@ -1262,22 +1312,24 @@
       const py = state.visualPos.y * s;
 
       // Camera bias near the top of the map: the PokéCenter roof (rows 2-3)
-      // was cut off when the player stood at the door, because a player-
-      // centred camera only shows rows 4+. Shifting the view up by up to
-      // 2 tiles (fading smoothly from row 11 up to row 7) keeps the whole
-      // building in frame when the player approaches it, and the player
-      // simply sits a little lower on screen — never centred on a cut roof.
+      // was cut off when the player stood on the path below the building
+      // (rows 8-9), because a player-centred camera only shows rows 4+.
+      // The old bias (max 32 px, 8 px/row) only covered rows <= 7. The new
+      // ramp (max 48 px, 24 px/row) pulls the whole building into frame
+      // while the player walks the path below it; the player simply sits
+      // a little lower on screen — never centred on a cut roof. At row 10
+      // (fountain level) the roof may leave the frame again, as in FireRed
+      // when you walk away from a building.
       const playerRow = Math.floor(state.visualPos.y);
-      const topBias = Math.max(0, Math.min(32, (11 - playerRow) * 8));
+      const topBias = Math.max(0, Math.min(48, (11 - playerRow) * 24));
 
       let camX = Math.floor(px - C.width / 2 + s / 2);
       let camY = Math.floor(py - C.height / 2 + s / 2 - topBias);
       camX = Math.max(0, Math.min(mapW - C.width, camX));
       camY = Math.max(0, Math.min(mapH - C.height, camY));
 
-      // The whole scene is drawn to the offscreen buffer first; the zoom
-      // blit at the end crops 192×128 around the player and upscales it
-      // to 240×160 (nearest neighbour, crisp). All drawing below happens
+      // The whole scene is drawn to the offscreen buffer first; the 1:1
+      // blit at the end copies it to the screen. All drawing below happens
       // in offscreen coordinates.
       oCtx.clearRect(0, 0, C.width, C.height);
 
@@ -1380,19 +1432,13 @@
       entities.sort((a, b) => a.y - b.y);
       entities.forEach((e) => e.draw());
 
-      // 1.25× camera zoom: crop 192×128 around the player and upscale to
-      // the full 240×160 screen (nearest neighbour — hard pixels, no blur).
-      // The crop is biased up by the same topBias as the camera, so the
-      // extra rows the camera pulled in are actually shown (without this
-      // the crop's 32px clamp re-centred on the player and the roof stayed
-      // cut by half a tile).
-      const pcx = px - camX + s / 2;
-      const pcy = py - camY + s / 2;
-      const zx = Math.max(0, Math.min(C.width - 192, Math.round(pcx - 96)));
-      const zy = Math.max(0, Math.min(C.height - 128, Math.round(pcy - 64 - topBias)));
+      // 1:1 blit: the offscreen buffer is already the 240×160 screen
+      // (authentic GBA framing, 15×10 tiles). No crop, no upscale — the
+      // pixels are exactly the ones drawn above, so the roof the camera
+      // pulled in with topBias is actually shown, in both orientations.
       wCtx.imageSmoothingEnabled = false;
       wCtx.clearRect(0, 0, C.width, C.height);
-      wCtx.drawImage(offCanvas, zx, zy, 192, 128, 0, 0, C.width, C.height);
+      wCtx.drawImage(offCanvas, 0, 0);
     }
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
