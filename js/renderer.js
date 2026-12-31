@@ -766,6 +766,63 @@
       }
     }
 
+    // Stone viaduct (image strip, 2 tiles tall): the old per-tile grey
+    // rectangles read as a flat band, nothing like FireRed. The strip is
+    // one original pixel-art module (128x64 source, 4 tiles x 2 tiles:
+    // track bed, ashlar stone face, two round arches with sky through
+    // them), tiled across the 24-tile map width, so the arches, stonework
+    // and sky read as one big structure. Drawn before the tile loop, so
+    // the corner trees (row 1) draw their bases over it, in front.
+    // Fallback: if the image is missing (Node / failed load), the old
+    // per-tile grey rects draw instead, so the viaduct never vanishes.
+    function drawViaductStrip(ctx, camX, camY) {
+      const s = C.tileSize;
+      if (camY >= 2 * s) return; // rows 0-1 off screen
+      const strip = Sprites.getViaductStrip();
+      if (!strip || !strip.naturalWidth) {
+        for (let ty = 0; ty < 2; ty++) {
+          for (let tx = 0; tx < World.getMapWidth(); tx++) {
+            if (World.getTile(tx, ty) !== 'V') continue;
+            drawViaduct(ctx, tx * s - camX, ty * s - camY, tx, ty);
+          }
+        }
+        return;
+      }
+      ctx.imageSmoothingEnabled = false;
+      const w = 4 * s; // 64 px per module
+      const h = 2 * s; // 32 px tall
+      const modules = Math.ceil(World.getMapWidth() / 4); // 6 across
+      for (let i = 0; i < modules; i++) {
+        ctx.drawImage(strip, i * w - camX, -camY, w, h);
+      }
+    }
+
+    // PokéCenter building, top-down view (image, 5 tiles x 4 tiles with
+    // the 8 px roof overhang): the old code-drawn roof grid, facade,
+    // "P.C." letters, ball sign and blue door read as flat rects,
+    // nothing like FireRed. The image is one original pixel-art module
+    // (160x144 source: big red tiled roof, Poké Ball on the roof, white
+    // facade strip with "P.C." and the blue door, stone path, grass with
+    // red flowers), drawn once over the building's footprint (cols 3-7,
+    // rows 2-5) after the viaduct — so the roof overhang paints over the
+    // viaduct row above, which is correct depth: the building stands in
+    // front of the viaduct. The door tile 'D' stays in the map, so the
+    // warp to the interior still works; only the drawing changes.
+    // Fallback: if the image is missing (Node / failed load), the
+    // per-tile code drawing runs instead, so the building never vanishes.
+    function drawPokeCenterImage(ctx, camX, camY) {
+      const s = C.tileSize;
+      const img = Sprites.getPokeCenter();
+      if (!img || !img.naturalWidth) return;
+      const x = 3 * s; // col 3
+      const y = 2 * s - 8; // row 2, with the 8 px roof overhang
+      const w = 5 * s; // 80 px wide
+      const h = 4 * s + 8; // 72 px tall
+      if (x + w < camX || x > camX + C.width || y + h < camY || y > camY + C.height) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x - camX, y - camY, w, h);
+    }
+
     // House roofs, parameterised by palette so the PokéCenter (red), the
     // orange-roof house and the purple-roof house share one harmonious
     // drawing style. roofChar is the tile letter of this roof ('R'/'A'/'M').
@@ -1305,7 +1362,12 @@
       if (tile === 'T') return drawTreeBase(ctx, px, py, tx, ty);
       if (tile === 'B') return drawBench(ctx, px, py, tx, ty);
       if (tile === 'F') return drawFountain(ctx, px, py, timeMs, tx, ty);
-      if (tile === 'V') return drawViaduct(ctx, px, py, tx, ty);
+      if (tile === 'V') return; // viaduct strip (image), drawn once before the tile loop
+      // PokéCenter building (image): when the image is loaded it covers
+      // the whole footprint (roof 'R', facade 'C', door 'D'), so the
+      // per-tile code drawing is skipped. When the image is missing, the
+      // code drawing below runs as before (fallback).
+      if ((tile === 'R' || tile === 'C' || tile === 'D') && Sprites.getPokeCenter()) return;
       if (tile === 'R') return drawRoof(ctx, px, py, tx, ty, 'R', ROOF_PALS.R);
       if (tile === 'A') return drawRoof(ctx, px, py, tx, ty, 'A', ROOF_PALS.A);
       if (tile === 'M') return drawRoof(ctx, px, py, tx, ty, 'M', ROOF_PALS.M);
@@ -1348,14 +1410,15 @@
       // Camera bias near the top of the map: the PokéCenter roof (rows 2-3)
       // was cut off when the player stood on the path below the building
       // (rows 8-9), because a player-centred camera only shows rows 4+.
-      // The old bias (max 32 px, 8 px/row) only covered rows <= 7. The new
-      // ramp (max 48 px, 24 px/row) pulls the whole building into frame
-      // while the player walks the path below it; the player simply sits
-      // a little lower on screen — never centred on a cut roof. At row 10
-      // (fountain level) the roof may leave the frame again, as in FireRed
-      // when you walk away from a building.
+      // The ramp (max 72 px, 24 px/row) pulls the whole building into
+      // frame while the player walks the path below it, and it also pulls
+      // the 2-tile stone viaduct (rows 0-1) fully into frame when the
+      // player is at row 9 or above (camY hits 0 there). The player simply
+      // sits a little lower on screen — never centred on a cut roof. At
+      // row 10 (fountain level) the viaduct may leave the frame again, as
+      // in FireRed when you walk away from a building.
       const playerRow = Math.floor(state.visualPos.y);
-      const topBias = Math.max(0, Math.min(48, (11 - playerRow) * 24));
+      const topBias = Math.max(0, Math.min(72, (12 - playerRow) * 24));
 
       let camX = Math.floor(px - C.width / 2 + s / 2);
       let camY = Math.floor(py - C.height / 2 + s / 2 - topBias);
@@ -1366,6 +1429,12 @@
       // blit at the end copies it to the screen. All drawing below happens
       // in offscreen coordinates.
       oCtx.clearRect(0, 0, C.width, C.height);
+
+      // Stone viaduct strip (rows 0-1), drawn once before the tiles.
+      drawViaductStrip(oCtx, camX, camY);
+
+      // PokéCenter building (image), drawn once over its footprint.
+      drawPokeCenterImage(oCtx, camX, camY);
 
       const startCol = Math.max(0, Math.floor(camX / s));
       const endCol = Math.min(World.getMapWidth() - 1, Math.ceil((camX + C.width) / s));
@@ -1383,6 +1452,10 @@
         }
       }
 
+      // Poké Ball sign and "P.C." letters (code-drawn): only when the
+      // image building is NOT loaded — the image already carries the
+      // ball on the roof and the "P.C." above the door.
+      if (!Sprites.getPokeCenter()) {
       // Poké Ball sign on the facade above the door (reference): SMALL —
       // the ball is ~1/5 of the 80 px building width (16 px), centred on
       // the door, overlapping the roof's lower edge only slightly. The
@@ -1422,6 +1495,7 @@
       // 2x glyphs, 10 px tall, starting 1 px inside the building's left
       // edge (map x 49) and 3 px into the bottom facade row (map y 83).
       drawPcLettersBig(oCtx, 49 - camX, 83 - camY);
+      }
 
       // Characters are real PNG sprites (48×60 art, drawn at 24×30 =
       // an exact 2:1), bottom-aligned to their tile: the sprite overhangs

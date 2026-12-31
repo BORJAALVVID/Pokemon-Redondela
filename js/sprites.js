@@ -39,6 +39,8 @@
   const imageCache = new Map(); // sprite key -> HTMLImageElement
   let ready = false;
   let loadPromise = null;
+  let viaductImg = null; // stone viaduct strip (image, not code rects)
+  let pcImg = null; // PokéCenter building, top-down view (image, not code rects)
 
   function spriteData() {
     return (global.PokeRedondela && global.PokeRedondela.SpriteData) || {};
@@ -65,6 +67,22 @@
       return loadPromise;
     }
     const data = spriteData();
+    const viaductUri = (global.PokeRedondela && global.PokeRedondela.ViaductData && global.PokeRedondela.ViaductData.strip) || '';
+    const viaductPromise = new Promise((resolve) => {
+      if (!viaductUri) { console.warn('[sprites] falta el viaducto incrustado'); resolve(); return; }
+      const img = new global.Image();
+      img.onload = () => { viaductImg = img; resolve(); };
+      img.onerror = () => { console.warn('[sprites] no se pudo cargar el viaducto'); resolve(); };
+      img.src = viaductUri; // data URI: onload fires the same as for a file URL
+    });
+    const pcUri = (global.PokeRedondela && global.PokeRedondela.PcData && global.PokeRedondela.PcData.building) || '';
+    const pcPromise = new Promise((resolve) => {
+      if (!pcUri) { console.warn('[sprites] falta el Centro incrustado'); resolve(); return; }
+      const img = new global.Image();
+      img.onload = () => { pcImg = img; resolve(); };
+      img.onerror = () => { console.warn('[sprites] no se pudo cargar el Centro'); resolve(); };
+      img.src = pcUri; // data URI: onload fires the same as for a file URL
+    });
     loadPromise = Promise.all(allKeys().map((key) => new Promise((resolve) => {
       const uri = data[key];
       if (!uri) { console.warn('[sprites] falta el sprite incrustado ' + key); resolve(); return; }
@@ -72,11 +90,24 @@
       img.onload = () => { imageCache.set(key, img); resolve(); };
       img.onerror = () => { console.warn('[sprites] no se pudo cargar ' + key); resolve(); };
       img.src = uri; // data URI: onload fires the same as for a file URL
-    }))).then(() => { ready = true; });
+    })).concat([viaductPromise, pcPromise])).then(() => { ready = true; });
     return loadPromise;
   }
 
   function isReady() { return ready; }
+
+  // Stone viaduct strip (128x64 source, drawn at 64x32 = 4 tiles x 2
+  // tiles). Returns the loaded Image, or null before load / in Node —
+  // the renderer falls back to the old grey rects in that case, so the
+  // viaduct never vanishes.
+  function getViaductStrip() { return viaductImg; }
+
+  // PokéCenter building, top-down view (160x144 source, drawn at 80x72
+  // = 5 tiles wide x 4 tiles tall with the 8 px roof overhang). Returns
+  // the loaded Image, or null before load / in Node — the renderer falls
+  // back to the old code-drawn roof/facade/door in that case, so the
+  // building never vanishes.
+  function getPokeCenter() { return pcImg; }
 
   function makeCanvas(w, h) {
     const c = global.document.createElement('canvas');
@@ -204,6 +235,8 @@
   PokeRedondela.Sprites = Object.freeze({
     loadAll,
     isReady,
+    getViaductStrip,
+    getPokeCenter,
     getPokemonCanvas,
     getPokemonDataUrl,
     getPokemonBackCanvas,
