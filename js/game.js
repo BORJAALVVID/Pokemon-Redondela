@@ -838,6 +838,19 @@
       return true;
     }
 
+    // Daño de quemadura al final del turno (Rojo Fuego: 1/8 de los PS
+    // máximos). Devuelve true si el Pokémon se debilitó por la quemadura.
+    async function applyBurnTick(mon, side) {
+      const dmg = Math.max(1, Math.floor(mon.maxHp / 8));
+      mon.hp = Math.max(0, mon.hp - dmg);
+      const now = global.performance.now();
+      if (side === 'player') battle.anim.playerHitUntil = now + 420;
+      else battle.anim.enemyHitUntil = now + 420;
+      ui.renderBattleHud(battle);
+      await sayBattle(`¡${mon.name} sufre por la quemadura!`, 1000);
+      return mon.hp <= 0;
+    }
+
     async function executeTurnWithMove(moveIdx) {
       if (battleBusy) return;
       battleBusy = true;
@@ -872,6 +885,21 @@
         const pEv = BattleEngine.executeMove(battle.playerActive, battle.enemyActive, playerMove, battle.playerStages, battle.enemyStages);
         await playMoveEvents(pEv, 'player', playerMove.id);
         if (battle.enemyActive.hp <= 0) {
+          const ended = await handleEnemyFainted();
+          if (!ended) showBattleRootMenu();
+          return;
+        }
+      }
+
+      // Fin de turno (Rojo Fuego): la quemadura quita 1/8 de los PS máximos.
+      if (battle.playerActive.status === 'burn' && battle.playerActive.hp > 0) {
+        if (await applyBurnTick(battle.playerActive, 'player')) {
+          await handlePlayerFainted();
+          return;
+        }
+      }
+      if (battle.enemyActive.status === 'burn' && battle.enemyActive.hp > 0) {
+        if (await applyBurnTick(battle.enemyActive, 'enemy')) {
           const ended = await handleEnemyFainted();
           if (!ended) showBattleRootMenu();
           return;

@@ -13,18 +13,26 @@
     return clamped >= 0 ? (2 + clamped) / 2 : 2 / (2 - clamped);
   }
 
-  function computeDamage(attacker, defender, moveDef, atkStages, defStages) {
-    const effectiveAtk = attacker.atk * stageMultiplier(atkStages.atk);
-    const effectiveDef = Math.max(1, defender.def * stageMultiplier(defStages.def));
+  // opts.forceCrit es un gancho solo para las pruebas (forzar un crítico).
+  function computeDamage(attacker, defender, moveDef, atkStages, defStages, opts) {
+    // Golpe crítico (Rojo Fuego): base 1/16, daño ×2, e ignora las bajadas
+    // de Ataque propias y las subidas de Defensa enemigas.
+    const isCrit = !!(opts && opts.forceCrit) || Math.random() < 1 / 16;
+    const atkStage = isCrit ? Math.max(0, atkStages.atk) : atkStages.atk;
+    const defStage = isCrit ? Math.min(0, defStages.def) : defStages.def;
+    // La quemadura parte el Ataque por la mitad (Rojo Fuego).
+    const burnMult = attacker.status === 'burn' ? 0.5 : 1;
+    const effectiveAtk = attacker.atk * burnMult * stageMultiplier(atkStage);
+    const effectiveDef = Math.max(1, defender.def * stageMultiplier(defStage));
     const levelFactor = (2 * attacker.level) / 5 + 2;
     let base = ((levelFactor * moveDef.power * (effectiveAtk / effectiveDef)) / 50) + 2;
 
     const stab = attacker.types.includes(moveDef.type) ? 1.5 : 1;
     const typeMult = Data.getTypeEffectiveness(moveDef.type, defender.types);
     const rand = 0.88 + Math.random() * 0.12;
-    const damage = typeMult === 0 ? 0 : Math.max(1, Math.floor(base * stab * typeMult * rand));
+    const damage = typeMult === 0 ? 0 : Math.max(1, Math.floor(base * stab * typeMult * rand * (isCrit ? 2 : 1)));
 
-    return { damage, typeMult, stab };
+    return { damage, typeMult, stab, crit: isCrit };
   }
 
   function executeMove(attacker, defender, moveSlot, atkStages, defStages) {
@@ -75,9 +83,13 @@
       return events;
     }
 
-    const { damage, typeMult } = computeDamage(attacker, defender, moveDef, atkStages, defStages);
+    const { damage, typeMult, crit } = computeDamage(attacker, defender, moveDef, atkStages, defStages);
     defender.hp = Math.max(0, defender.hp - damage);
     events.push({ type: 'damage', target: defender, amount: damage, typeMult });
+
+    if (crit) {
+      events.push({ type: 'message', text: '¡Golpe crítico!' });
+    }
 
     if (typeMult >= 2) {
       events.push({ type: 'message', text: '¡Es muy eficaz!' });
@@ -98,6 +110,16 @@
       defender.status = 'par';
       events.push({ type: 'status', target: defender, status: 'par' });
       events.push({ type: 'message', text: `¡${defender.name} ha quedado paralizado!` });
+    }
+
+    // Quemadura (Rojo Fuego): Ascuas y Llamarada queman con un 10%.
+    // Los Pokémon de tipo Fuego no se pueden quemar.
+    if (defender.hp > 0 && moveDef.burnChance && !defender.status && Math.random() < moveDef.burnChance) {
+      if (!defender.types.includes('fuego')) {
+        defender.status = 'burn';
+        events.push({ type: 'status', target: defender, status: 'burn' });
+        events.push({ type: 'message', text: `¡${defender.name} se ha quemado!` });
+      }
     }
 
     if (defender.hp > 0 && moveDef.statDrop && Math.random() < moveDef.statDrop.chance) {
@@ -196,14 +218,16 @@
     const ePrio = (Data.MOVES[enemyMove.id] && Data.MOVES[enemyMove.id].priority) || 0;
     if (pPrio !== ePrio) return pPrio > ePrio ? 'player' : 'enemy';
 
-    const pSpd = playerMon.spd * stageMultiplier(pStages.spd) * (playerMon.status === 'par' ? 0.5 : 1);
-    const eSpd = enemyMon.spd * stageMultiplier(eStages.spd) * (enemyMon.status === 'par' ? 0.5 : 1);
+    // La parálisis parte la Velocidad por 4 (Rojo Fuego; antes era por 2).
+    const pSpd = playerMon.spd * stageMultiplier(pStages.spd) * (playerMon.status === 'par' ? 0.25 : 1);
+    const eSpd = enemyMon.spd * stageMultiplier(eStages.spd) * (enemyMon.status === 'par' ? 0.25 : 1);
     if (pSpd === eSpd) return Math.random() < 0.5 ? 'player' : 'enemy';
     return pSpd > eSpd ? 'player' : 'enemy';
   }
 
   PokeRedondela.BattleEngine = Object.freeze({
     createStages,
+    computeDamage,
     executeMove,
     chooseEnemyMove,
     calculateExpGain,

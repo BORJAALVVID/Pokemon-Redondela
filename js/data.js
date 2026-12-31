@@ -56,11 +56,11 @@
     },
     ascuas: {
       id: 'ascuas', name: 'Ascuas', type: 'fuego', category: 'damage',
-      power: 45, accuracy: 100, maxPp: 25, desc: 'Lanza pequeñas llamas ardientes.',
+      power: 45, accuracy: 100, maxPp: 25, burnChance: 0.1, desc: 'Lanza pequeñas llamas ardientes. Puede quemar al rival.',
     },
     giro_fuego: {
       id: 'giro_fuego', name: 'Llamarada', type: 'fuego', category: 'damage',
-      power: 60, accuracy: 90, maxPp: 15, desc: 'Ráfaga intensa de fuego.',
+      power: 60, accuracy: 90, maxPp: 15, burnChance: 0.1, desc: 'Ráfaga intensa de fuego. Puede quemar al rival.',
     },
     pistola_agua: {
       id: 'pistola_agua', name: 'Pistola Agua', type: 'agua', category: 'damage',

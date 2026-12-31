@@ -6,6 +6,9 @@
   const Sprites = PokeRedondela.Sprites;
   const T = PokeRedondela.Tokens;
 
+  // Etiquetas de estado como en Rojo Fuego (PAR, QMD) en vez del código interno.
+  const STATUS_LABELS = { par: 'PAR', burn: 'QMD' };
+
   function createUI() {
     const $ = (id) => global.document.getElementById(id);
 
@@ -208,7 +211,7 @@
         els.enemyHpFill.style.width = `${Math.round(eRatio * 100)}%`;
         els.enemyHpFill.style.backgroundColor = hpColor(eRatio);
         els.enemyStatus.classList.toggle('hidden', !e.status);
-        els.enemyStatus.textContent = e.status ? e.status.toUpperCase() : '';
+        els.enemyStatus.textContent = e.status ? (STATUS_LABELS[e.status] || e.status.toUpperCase()) : '';
       }
 
       if (battleState.isTrainer) {
@@ -227,7 +230,7 @@
         els.playerHpFill.style.width = `${Math.round(pRatio * 100)}%`;
         els.playerHpFill.style.backgroundColor = hpColor(pRatio);
         els.playerStatus.classList.toggle('hidden', !p.status);
-        els.playerStatus.textContent = p.status ? p.status.toUpperCase() : '';
+        els.playerStatus.textContent = p.status ? (STATUS_LABELS[p.status] || p.status.toUpperCase()) : '';
 
         const curFloor = Data.expForLevel(p.level);
         const span = Math.max(1, p.nextLevelExp - curFloor);
