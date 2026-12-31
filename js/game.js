@@ -14,6 +14,7 @@
 
     const state = {
       mode: 'title',
+      map: 'outdoor',
       trainer: null,
       starterId: null,
       playerPos: World.getDefaultSpawn(),
@@ -26,6 +27,7 @@
       stepFrame: 0,
       bump: null,
       grassRustle: null,
+      centerHealAnim: null,
       stepsSinceEncounter: 0,
       party: [],
       pcBox: [],
@@ -74,7 +76,19 @@
       if (!saved) return;
       state.trainer = saved.trainer;
       state.starterId = (saved.flags && saved.flags.starterId) || saved.party[0].speciesId;
-      state.playerPos = saved.playerPos || World.getDefaultSpawn();
+      // La partida puede estar guardada DENTRO del Centro: se restaura el
+      // mapa interior con su posición; si la posición no es válida dentro,
+      // se cae al punto de entrada del Centro (nunca fuera del mapa).
+      if (saved.map === 'center') {
+        const pos = saved.playerPos || World.getCenterSpawn();
+        state.map = 'center';
+        state.playerPos = World.isCenterWalkable(pos.x, pos.y) ? { ...pos } : World.getCenterSpawn();
+        ui.setLocationLabel('Centro Pokémon');
+      } else {
+        state.map = 'outdoor';
+        state.playerPos = saved.playerPos || World.getDefaultSpawn();
+        ui.setLocationLabel('Alameda de Redondela');
+      }
       state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
       state.isMoving = false;
       state.party = saved.party;
@@ -137,6 +151,7 @@
       state.rivalWins = 0;
       state.caughtSpecies = [starter.speciesId];
       state.flags = { starterId: pendingStarterId, rosconGift: false };
+      state.map = 'outdoor';
       state.playerPos = World.getDefaultSpawn();
       state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
       state.isMoving = false;
@@ -198,19 +213,119 @@
       showNextDialogueLine();
     }
 
-    function healAtPokeCenter() {
+    function healAtPokeCenter(fromInside) {
       state.party.forEach((p) => Data.healPokemon(p));
-      let extraMsg = '¡Tus Pokémon están llenos de energía! ¡Vuelve siempre que quieras!';
+      let extraMsg = fromInside
+        ? '¡Listo! Tus Pokémon están como nuevos, ¡llenos de energía!'
+        : '¡Tus Pokémon están llenos de energía! ¡Vuelve siempre que quieras!';
       if ((state.bag.pokeballs || 0) < 5) {
         state.bag.pokeballs = 5;
         extraMsg = '¡Equipo curado gratis! Además, te repuse hasta 5 Poké Balls de cortesía.';
       }
       Audio.sfx.heal();
       autoSave(true);
-      openDialogue([
-        { speaker: 'Centro Pokémon', text: '¡Bienvenido al Centro Pokémon de la Alameda! Curamos gratis a tu equipo.' },
-        { speaker: 'Centro Pokémon', text: '♪ Tin, tin, tin-ti-rín... ♪ ' + extraMsg },
-      ]);
+      // Desde dentro, Joy ya ha saludado: solo la fanfarria de curación.
+      const lines = fromInside
+        ? [{ speaker: 'Enfermera Joy', text: '♪ Tin, tin, tin-ti-rín... ♪ ' + extraMsg }]
+        : [
+            { speaker: 'Centro Pokémon', text: '¡Bienvenido al Centro Pokémon de la Alameda! Curamos gratis a tu equipo.' },
+            { speaker: 'Centro Pokémon', text: '♪ Tin, tin, tin-ti-rín... ♪ ' + extraMsg },
+          ];
+      openDialogue(lines);
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => global.setTimeout(resolve, ms));
+    }
+
+    // Fundido a negro estilo Rojo Fuego para entrar/salir de edificios.
+    // Mientras dura, el movimiento y la interacción quedan bloqueados.
+    let transitioning = false;
+
+    async function fadeSwap(swapFn) {
+      const el = ui.els.screenFade;
+      if (el) el.style.opacity = '1';
+      await sleep(300);
+      swapFn();
+      await sleep(80);
+      if (el) el.style.opacity = '0';
+      await sleep(300);
+    }
+
+    async function enterPokeCenter() {
+      if (transitioning || state.mode !== 'overworld' || state.isMoving || dialogueActive) return;
+      transitioning = true;
+      heldDirs.length = 0;
+      Audio.sfx.confirm();
+      await fadeSwap(() => {
+        state.map = 'center';
+        state.playerPos = World.getCenterSpawn();
+        state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
+        state.isMoving = false;
+        ui.setLocationLabel('Centro Pokémon');
+      });
+      autoSave(false);
+      transitioning = false;
+    }
+
+    async function exitPokeCenter() {
+      if (transitioning || state.mode !== 'overworld' || state.isMoving || dialogueActive) return;
+      transitioning = true;
+      heldDirs.length = 0;
+      Audio.sfx.confirm();
+      await fadeSwap(() => {
+        state.map = 'outdoor';
+        // Justo fuera de la puerta, en el camino gris, mirando hacia fuera.
+        state.playerPos = { x: 5, y: 6, dir: 'down' };
+        state.visualPos = { x: 5, y: 6 };
+        state.isMoving = false;
+        ui.setLocationLabel('Alameda de Redondela');
+      });
+      autoSave(false);
+      transitioning = false;
+    }
+
+    // Hablar con Joy dentro del Centro: saludo, animación de la máquina
+    // (las bolas se encienden una a una) y curación del equipo.
+    function interactWithCenterJoy(npc) {
+      const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
+      npc.dir = opposite[state.playerPos.dir] || 'down';
+      npc.exclaimUntil = global.performance.now() + 650;
+      Audio.sfx.exclaim();
+      if (talkLock) return;
+      talkLock = true;
+      global.setTimeout(() => {
+        talkLock = false;
+        openDialogue(
+          [{ speaker: 'Enfermera Joy', text: '¡Hola! Soy la Enfermera Joy. Deja que cure a tu equipo, es gratis.' }],
+          () => runCenterHeal(),
+        );
+      }, 420);
+    }
+
+    function runCenterHeal() {
+      if (state.centerHealAnim) return;
+      const start = global.performance.now();
+      const BALL_MS = 180;
+      const BALLS = 6;
+      state.centerHealAnim = { start, until: start + BALLS * BALL_MS + 350 };
+      for (let i = 0; i < BALLS; i++) {
+        global.setTimeout(() => Audio.sfx.blip(), i * BALL_MS);
+      }
+      global.setTimeout(() => {
+        state.centerHealAnim = null;
+        healAtPokeCenter(true);
+      }, BALLS * BALL_MS + 350);
+    }
+
+    function isWalkableHere(x, y) {
+      return state.map === 'center' ? World.isCenterWalkable(x, y) : World.isWalkable(x, y);
+    }
+
+    function getInteractionTargetHere() {
+      return state.map === 'center'
+        ? World.getCenterInteractionTarget(state.playerPos)
+        : World.getInteractionTarget(state.playerPos);
     }
 
     function interactWithNpc(npc) {
@@ -307,18 +422,21 @@
 
     function handleInteract() {
       if (state.mode !== 'overworld' || state.isMoving || ui.isModalOpen()) return;
+      if (transitioning || state.centerHealAnim) return;
       if (dialogueActive) {
         advanceDialogue();
         return;
       }
-      const target = World.getInteractionTarget(state.playerPos);
+      const target = getInteractionTargetHere();
       if (!target) return;
 
       Audio.sfx.blip();
       if (target.kind === 'npc') {
         interactWithNpc(target.npc);
+      } else if (target.kind === 'centerHealer') {
+        interactWithCenterJoy(target.npc);
       } else if (target.kind === 'pokecenter') {
-        healAtPokeCenter();
+        enterPokeCenter();
       } else if (target.kind === 'sign') {
         openDialogue([{ speaker: 'Cartel', text: 'ALAMEDA DE REDONDELA — Norte: Centro Pokémon y Viaducto · Centro: Fuente y Desafío Medalla Alameda · Zonas verdes: Pokémon salvajes Nv. 2-5.' }]);
       } else if (target.kind === 'fountain') {
@@ -328,11 +446,22 @@
 
     function tryStartStep(dir, nowMs) {
       if (state.mode !== 'overworld' || state.isMoving || dialogueActive || ui.isModalOpen() || talkLock) return;
+      if (transitioning || state.centerHealAnim) return;
       state.playerPos.dir = dir;
       const vec = World.DIR_VECTORS[dir];
       const nx = state.playerPos.x + vec.dx;
       const ny = state.playerPos.y + vec.dy;
-      if (!World.isWalkable(nx, ny)) {
+      // Entrar al Centro: andar hacia su puerta (Rojo Fuego).
+      if (state.map === 'outdoor' && World.getTile(nx, ny) === 'D') {
+        enterPokeCenter();
+        return;
+      }
+      // Salir del Centro: andar sobre la baldosa de la puerta.
+      if (state.map === 'center' && World.getCenterTile(nx, ny) === 'E') {
+        exitPokeCenter();
+        return;
+      }
+      if (!isWalkableHere(nx, ny)) {
         // Bump: sound + tiny recoil (FireRed). Throttled while held.
         if (nowMs - lastBumpMs > 260) {
           lastBumpMs = nowMs;
@@ -361,7 +490,9 @@
       state.stepsSinceEncounter += 1;
       Audio.sfx.step();
 
-      if (World.isTallGrass(state.playerPos.x, state.playerPos.y)) {
+      // Encuentros solo fuera, en la hierba alta: dentro del Centro no
+      // hay hierba ni combates.
+      if (state.map === 'outdoor' && World.isTallGrass(state.playerPos.x, state.playerPos.y)) {
         // The grass rustles as the player steps into it (FireRed).
         state.grassRustle = { x: state.playerPos.x, y: state.playerPos.y, until: global.performance.now() + 220 };
         const ready = state.stepsSinceEncounter >= Tokens.timing.encounterCooldownSteps;
@@ -683,7 +814,10 @@
         await sayBattle('¡No te quedan Pokémon!', 1200);
         await sayBattle('Corriste al Centro Pokémon de la Alameda...', 1450);
         state.party.forEach((p) => Data.healPokemon(p));
+        // El desmayo te deja fuera, en el respawn del Centro.
+        state.map = 'outdoor';
         state.playerPos = World.getPokeCenterRespawn();
+        ui.setLocationLabel('Alameda de Redondela');
         state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
         Audio.sfx.heal();
         endBattle('loss');
@@ -1052,7 +1186,7 @@
             state.stepFrame = t < 0.5 ? 1 : 2;
             if (t >= 1) finishStep();
           }
-          if (!state.isMoving && heldDirs.length > 0) {
+          if (!state.isMoving && heldDirs.length > 0 && !transitioning) {
             const dir = heldDirs[0];
             if (dir !== state.playerPos.dir) {
               // First press only turns the player (FireRed); keep holding to walk.
@@ -1062,8 +1196,10 @@
               tryStartStep(dir, nowMs);
             }
           }
-          updateNpcWander(nowMs);
-          renderer.renderOverworld(state, nowMs);
+          // Los NPC de fuera no vagan mientras estás dentro del Centro.
+          if (state.map === 'outdoor') updateNpcWander(nowMs);
+          if (state.map === 'center') renderer.renderCenter(state, nowMs);
+          else renderer.renderOverworld(state, nowMs);
         } else if (state.mode === 'battle' && battle) {
           renderer.renderBattle(battle, nowMs);
         }

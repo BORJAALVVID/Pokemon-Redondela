@@ -52,19 +52,6 @@
 
   const NPCS = [
     {
-      id: 'enfermera',
-      name: 'Enfermera Joy',
-      sprite: 'nurse',
-      // Está al otro lado del camino (6,6), mirando a la puerta: antes
-      // estaba en (4,6), justo donde caen las letras "P.C." ampliadas a
-      // 2x de la fachada, y su cabeza las tapaba. La puerta sigue siendo
-      // alcanzable desde (5,6) y el respawn del Centro (4,6) queda libre.
-      x: 6,
-      y: 6,
-      dir: 'left',
-      role: 'healer',
-    },
-    {
       id: 'rival',
       name: 'Rival Breogán',
       sprite: 'rival',
@@ -101,6 +88,95 @@
       role: 'professor',
     },
   ];
+
+  /**
+   * Interior del Centro Pokémon (15x10, exactamente el visor 240x160,
+   * como en Rojo Fuego: la sala entera cabe en pantalla, sin cámara):
+   * # = pared (sólida)
+   * . = suelo (paseable)
+   * = = mostrador (sólido; la máquina de curar va encima, a la izquierda)
+   * r = alfombra roja (paseable, del mostrador a la puerta)
+   * E = salida (paseable; pisarla saca fuera, a la puerta del Centro)
+   * p = planta (sólida) · P = PC de almacenaje (sólido, decoración)
+   * h = silla (sólida)
+   * La Enfermera Joy vive DENTRO, detrás del mostrador (7,1): fuera ya
+   * no cura nadie. Se le habla desde (7,3), por encima del mostrador.
+   */
+  const CENTER_ROWS = [
+    '###############',
+    '#p...........P#',
+    '#...=======...#',
+    '#......r......#',
+    '#..h...r...h..#',
+    '#......r......#',
+    '#......r......#',
+    '#......r......#',
+    '#......r......#',
+    '#######E#######',
+  ];
+
+  const CENTER_SOLID = new Set(['#', '=', 'p', 'P', 'h']);
+
+  const CENTER_NPCS = [
+    {
+      id: 'enfermera',
+      name: 'Enfermera Joy',
+      sprite: 'nurse',
+      x: 7,
+      y: 1,
+      dir: 'down',
+      role: 'healer',
+    },
+  ];
+
+  function getCenterWidth() {
+    return CENTER_ROWS[0].length;
+  }
+
+  function getCenterHeight() {
+    return CENTER_ROWS.length;
+  }
+
+  function getCenterTile(x, y) {
+    if (y < 0 || y >= CENTER_ROWS.length) return '#';
+    if (x < 0 || x >= CENTER_ROWS[y].length) return '#';
+    return CENTER_ROWS[y][x];
+  }
+
+  function getCenterNpcAt(x, y) {
+    return CENTER_NPCS.find((npc) => npc.x === x && npc.y === y) || null;
+  }
+
+  function isCenterWalkable(x, y) {
+    const tile = getCenterTile(x, y);
+    if (CENTER_SOLID.has(tile)) return false;
+    if (getCenterNpcAt(x, y)) return false;
+    return true;
+  }
+
+  function getCenterInteractionTarget(pos) {
+    const vec = DIR_VECTORS[pos.dir] || DIR_VECTORS.down;
+    const fx = pos.x + vec.dx;
+    const fy = pos.y + vec.dy;
+    const npc = getCenterNpcAt(fx, fy);
+    if (npc) return { kind: 'centerHealer', npc, x: fx, y: fy };
+
+    // Hablar por encima del mostrador: la baldosa de delante es mostrador
+    // y justo detrás está Joy (FireRed: se le habla desde el otro lado).
+    if (getCenterTile(fx, fy) === '=') {
+      const behind = getCenterNpcAt(fx + vec.dx, fy + vec.dy);
+      if (behind) return { kind: 'centerHealer', npc: behind, x: fx + vec.dx, y: fy + vec.dy };
+    }
+    return null;
+  }
+
+  function getCenterSpawn() {
+    return { x: 7, y: 8, dir: 'up' };
+  }
+
+  function getCenterExitTile() {
+    return { x: 7, y: 9 };
+  }
 
   /**
    * Pokémon decorativos del mundo: SOLO donde su hábitat tiene sentido.
@@ -181,6 +257,8 @@
   PokeRedondela.World = Object.freeze({
     MAP_ROWS,
     NPCS,
+    CENTER_ROWS,
+    CENTER_NPCS,
     WORLD_POKEMON,
     DIR_VECTORS,
     getMapWidth,
@@ -193,5 +271,13 @@
     getInteractionTarget,
     getDefaultSpawn,
     getPokeCenterRespawn,
+    getCenterWidth,
+    getCenterHeight,
+    getCenterTile,
+    getCenterNpcAt,
+    isCenterWalkable,
+    getCenterInteractionTarget,
+    getCenterSpawn,
+    getCenterExitTile,
   });
 })(window);

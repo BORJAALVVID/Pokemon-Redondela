@@ -72,6 +72,7 @@
       battlePartyList: $('battle-party-list'),
       btnPartyBack: $('btn-party-back'),
       screenFlash: $('screen-flash'),
+      screenFade: $('screen-fade'),
     };
 
     let toastTimer = null;
@@ -161,6 +162,17 @@
       els.hudTrainerName.textContent = state.trainer.name;
       const badgeCount = state.badges.length;
       els.hudBadgeIndicator.textContent = badgeCount > 0 ? `🏅 Alameda (x${Math.max(1, state.rivalWins)})` : '🏅 0';
+    }
+
+    // Cambia la etiqueta de zona ("Alameda de Redondela" / "Centro Pokémon")
+    // con el mismo fundido de 3,5 s que al entrar en una zona (FireRed).
+    function setLocationLabel(text) {
+      els.hudLocation.textContent = text;
+      els.hudLocation.classList.remove('hud-fade');
+      if (hudFadeTimer) global.clearTimeout(hudFadeTimer);
+      hudFadeTimer = global.setTimeout(() => {
+        els.hudLocation.classList.add('hud-fade');
+      }, 3500);
     }
 
     function showToast(msg) {
@@ -566,6 +578,7 @@
       showScreen,
       updateTitleSavePreview,
       updateOverworldHud,
+      setLocationLabel,
       showToast,
       renderBattleHud,
       setEnemyHudHidden,

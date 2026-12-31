@@ -1507,6 +1507,236 @@
       wCtx.drawImage(offCanvas, 0, 0);
     }
 
+    // ---- Interior del Centro Pokémon (FireRed) ----
+    // La sala es exactamente el visor 240×160 (15×10 baldosas): cámara
+    // fija, sin desplazamiento — la sala entera cabe siempre en pantalla.
+    // Baldosas del interior (ver World.CENTER_ROWS): # pared, . suelo,
+    // = mostrador (con la máquina de curar encima), r alfombra roja,
+    // E salida, p planta, P PC de almacenaje, h silla.
+    function drawCenterFloor(ctx, px, py, tx, ty) {
+      const s = C.tileSize;
+      ctx.fillStyle = (tx + ty) % 2 === 0 ? '#efe3c2' : '#e6d5ae';
+      ctx.fillRect(px, py, s, s);
+      ctx.fillStyle = 'rgba(120, 96, 48, 0.22)';
+      ctx.fillRect(px, py + s - 1, s, 1);
+    }
+
+    function drawCenterWall(ctx, px, py) {
+      const s = C.tileSize;
+      ctx.fillStyle = '#c8d0d8';
+      ctx.fillRect(px, py, s, s);
+      ctx.fillStyle = '#98a4b0';
+      ctx.fillRect(px, py + s - 4, s, 4);
+      ctx.fillStyle = '#78848f';
+      ctx.fillRect(px, py + s - 1, s, 1);
+    }
+
+    // La máquina de curar: 6 bolas en fila sobre el mostrador (baldosas
+    // 4 y 5 de la fila del mostrador). Durante la curación se encienden
+    // una a una (180 ms cada una) — el estado viene en state.centerHealAnim.
+    function drawHealMachine(ctx, px, py, state, timeMs) {
+      // Cuerpo: 32 px de ancho (2 baldosas) sobre el mostrador, subiendo
+      // por encima de él; la dibuja solo la baldosa izquierda (tx 4).
+      ctx.fillStyle = '#687888';
+      ctx.fillRect(px + 1, py - 6, 30, 12);
+      ctx.fillStyle = '#d8dce0';
+      ctx.fillRect(px + 2, py - 5, 28, 10);
+      ctx.fillStyle = '#f4f6f8';
+      ctx.fillRect(px + 2, py - 5, 28, 2);
+
+      let lit = 0;
+      if (state && state.centerHealAnim) {
+        lit = Math.min(6, Math.max(0, Math.floor((timeMs - state.centerHealAnim.start) / 180)));
+      }
+      for (let i = 0; i < 6; i++) {
+        const cx = px + 5 + i * 5;
+        const cy = py - 1;
+        if (i < lit) {
+          ctx.fillStyle = 'rgba(255, 232, 152, 0.55)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe898';
+        } else {
+          ctx.fillStyle = '#ffffff';
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = i < lit ? '#ffffff' : '#687888';
+        ctx.fillRect(cx, cy, 1, 1);
+      }
+    }
+
+    function drawCenterCounter(ctx, px, py, tx, ty, state, timeMs) {
+      const s = C.tileSize;
+      // Encimera (5 px) + frente crema con franja roja, como en Rojo Fuego.
+      ctx.fillStyle = '#f8f4e8';
+      ctx.fillRect(px, py, s, 5);
+      ctx.fillStyle = '#efe8d0';
+      ctx.fillRect(px, py + 5, s, s - 5);
+      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillRect(px, py + 8, s, 2);
+      ctx.fillStyle = '#dfd8c4';
+      ctx.fillRect(px, py + s - 2, s, 2);
+      // La máquina de curar va encima del mostrador, a la izquierda.
+      if (tx === 4) drawHealMachine(ctx, px, py, state, timeMs);
+    }
+
+    function drawCenterCarpet(ctx, px, py) {
+      const s = C.tileSize;
+      ctx.fillStyle = '#b83830';
+      ctx.fillRect(px, py, s, s);
+      ctx.fillStyle = '#e8b838';
+      ctx.fillRect(px, py, 1, s);
+      ctx.fillRect(px + s - 1, py, 1, s);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+      ctx.fillRect(px, py + s - 2, s, 2);
+    }
+
+    function drawCenterChair(ctx, px, py) {
+      // Silla de madera mirando a la sala (respaldo arriba, asiento, patas).
+      ctx.fillStyle = '#784018';
+      ctx.fillRect(px + 3, py + 2, 10, 2);
+      ctx.fillStyle = '#c87830';
+      ctx.fillRect(px + 3, py + 3, 10, 5);
+      ctx.fillStyle = '#e8a050';
+      ctx.fillRect(px + 2, py + 8, 12, 4);
+      ctx.fillStyle = '#784018';
+      ctx.fillRect(px + 3, py + 12, 2, 3);
+      ctx.fillRect(px + 11, py + 12, 2, 3);
+    }
+
+    function drawCenterPlant(ctx, px, py) {
+      // Maceta de barro con arbusto verde.
+      ctx.fillStyle = '#3f9155';
+      ctx.beginPath();
+      ctx.arc(px + 8, py + 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#58b840';
+      ctx.beginPath();
+      ctx.arc(px + 6, py + 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px + 10, py + 3, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c86838';
+      ctx.fillRect(px + 4, py + 9, 8, 6);
+      ctx.fillStyle = '#984818';
+      ctx.fillRect(px + 4, py + 9, 8, 2);
+    }
+
+    function drawCenterPC(ctx, px, py) {
+      // PC de almacenaje (decoración, sin interacción): máquina azul-gris
+      // con pantalla, teclado y dos pilotos.
+      ctx.fillStyle = '#405064';
+      ctx.fillRect(px + 1, py + 1, 14, 14);
+      ctx.fillStyle = '#708498';
+      ctx.fillRect(px + 2, py + 2, 12, 12);
+      ctx.fillStyle = '#58b8f0';
+      ctx.fillRect(px + 4, py + 4, 8, 5);
+      ctx.fillStyle = '#d8f4ff';
+      ctx.fillRect(px + 5, py + 5, 2, 3);
+      ctx.fillStyle = '#405064';
+      ctx.fillRect(px + 4, py + 10, 8, 2);
+      ctx.fillStyle = '#38d860';
+      ctx.fillRect(px + 4, py + 13, 1, 1);
+      ctx.fillStyle = '#f03830';
+      ctx.fillRect(px + 6, py + 13, 1, 1);
+    }
+
+    function drawCenterExit(ctx, px, py) {
+      // Puerta de salida: marco de madera, vano oscuro y felpudo rojo.
+      const s = C.tileSize;
+      ctx.fillStyle = '#6c4018';
+      ctx.fillRect(px, py, s, s);
+      ctx.fillStyle = '#181c24';
+      ctx.fillRect(px + 2, py, s - 4, s - 4);
+      ctx.fillStyle = '#b83830';
+      ctx.fillRect(px + 2, py + s - 4, s - 4, 4);
+      ctx.fillStyle = '#e8b838';
+      ctx.fillRect(px + 2, py + s - 4, s - 4, 1);
+    }
+
+    function drawCenterTile(ctx, tile, px, py, tx, ty, state, timeMs) {
+      if (tile === '#') return drawCenterWall(ctx, px, py);
+      if (tile === '=') return drawCenterCounter(ctx, px, py, tx, ty, state, timeMs);
+      if (tile === 'r') return drawCenterCarpet(ctx, px, py);
+      if (tile === 'E') return drawCenterExit(ctx, px, py);
+      if (tile === 'p') {
+        drawCenterFloor(ctx, px, py, tx, ty);
+        return drawCenterPlant(ctx, px, py);
+      }
+      if (tile === 'P') {
+        drawCenterFloor(ctx, px, py, tx, ty);
+        return drawCenterPC(ctx, px, py);
+      }
+      if (tile === 'h') {
+        drawCenterFloor(ctx, px, py, tx, ty);
+        return drawCenterChair(ctx, px, py);
+      }
+      return drawCenterFloor(ctx, px, py, tx, ty);
+    }
+
+    function renderCenter(state, timeMs) {
+      const s = C.tileSize;
+      oCtx.clearRect(0, 0, C.width, C.height);
+
+      for (let ty = 0; ty < World.getCenterHeight(); ty++) {
+        for (let tx = 0; tx < World.getCenterWidth(); tx++) {
+          drawCenterTile(oCtx, World.getCenterTile(tx, ty), tx * s, ty * s, tx, ty, state, timeMs);
+        }
+      }
+
+      // Personajes ordenados por Y (Joy detrás del mostrador, luego el jugador).
+      const CHAR_W = 24;
+      const CHAR_H = 30;
+      const entities = World.CENTER_NPCS.map((npc) => ({
+        y: npc.y,
+        draw: () => {
+          const sp = Sprites.getCharacterCanvasBig(npc.sprite, npc.dir, 0);
+          const dx = Math.round(npc.x * s) - 4;
+          // Detrás del mostrador solo se ve de cintura para arriba: se
+          // recorta la mitad inferior del sprite, que termina justo en
+          // la encimera (como en Rojo Fuego).
+          const CLIP_H = 20;
+          const dy = Math.round(npc.y * s) - 4;
+          oCtx.drawImage(sp, 0, 0, CHAR_W, CLIP_H, dx, dy, CHAR_W, CLIP_H);
+          if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
+            const bob = Math.floor(timeMs / 160) % 2;
+            oCtx.fillStyle = Col.outline;
+            oCtx.fillRect(dx + 9, dy - 9 + bob, 6, 7);
+            oCtx.fillStyle = Col.gold;
+            oCtx.fillRect(dx + 10, dy - 8 + bob, 4, 5);
+            oCtx.fillStyle = Col.outline;
+            oCtx.fillRect(dx + 11, dy - 7 + bob, 2, 2);
+            oCtx.fillRect(dx + 11, dy - 4 + bob, 2, 1);
+          }
+        },
+      }));
+
+      entities.push({
+        y: state.visualPos.y,
+        draw: () => {
+          const role = (state.trainer && state.trainer.id) || 'kino';
+          const sp = Sprites.getCharacterCanvasBig(role, state.playerPos.dir, state.stepFrame || 0);
+          const pdx = Math.round(state.visualPos.x * s) - 4;
+          const pdy = Math.round(state.visualPos.y * s) - 14;
+          oCtx.fillStyle = Col.shadow;
+          oCtx.fillRect(pdx + 4, pdy + CHAR_H - 2, CHAR_W - 8, 2);
+          oCtx.drawImage(sp, pdx, pdy, CHAR_W, CHAR_H);
+        },
+      });
+
+      entities.sort((a, b) => a.y - b.y);
+      entities.forEach((e) => e.draw());
+
+      // 1:1 blit, como el exterior.
+      wCtx.imageSmoothingEnabled = false;
+      wCtx.clearRect(0, 0, C.width, C.height);
+      wCtx.drawImage(offCanvas, 0, 0);
+    }
+
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
     // Layout (FireRed, see the reference screenshot): pale sky with soft
     // horizontal lines, light grass field; big elliptical grass platform
@@ -1829,7 +2059,7 @@
       if (anim.shakeUntil && timeMs < anim.shakeUntil) bCtx.restore();
     }
 
-    return Object.freeze({ renderOverworld, renderBattle });
+    return Object.freeze({ renderOverworld, renderBattle, renderCenter });
   }
 
   PokeRedondela.createRenderer = createRenderer;

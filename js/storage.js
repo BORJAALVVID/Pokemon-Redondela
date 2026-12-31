@@ -36,6 +36,7 @@
         version: saveVersion,
         savedAt: Date.now(),
         trainer: { ...state.trainer },
+        map: state.map || 'outdoor',
         playerPos: { ...state.playerPos },
         party: state.party.map((p) => JSON.parse(JSON.stringify(p))),
         pcBox: (state.pcBox || []).map((p) => JSON.parse(JSON.stringify(p))),

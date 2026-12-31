@@ -132,6 +132,7 @@ body { display: flex; align-items: center; justify-content: center; }
 
 /* Full-screen white flash for wild encounters (FireRed). JS sets opacity. */
 .screen-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 50; transition: opacity 0.12s ease; }
+.screen-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 45; transition: opacity 0.28s ease; }
 
 .overlay-screen { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; }
 
