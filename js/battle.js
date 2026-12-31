@@ -202,15 +202,48 @@
     return logs;
   }
 
-  function rollCatchAttempt(wildPokemon) {
+  // Fórmula de captura de Rojo Fuego (Gen III), por sacudida.
+  // a = ((3*PSmax - 2*PS) * ratio * bola) / (3*PSmax), con estado ×2
+  // (dormido/congelado) o ×1,5 (resto de estados); a >= 255 = captura
+  // segura. Si no, b = 1048560 / sqrt(sqrt(16711680 / a)) (raíces
+  // enteras, como en el juego) y 4 tiradas de 16 bits: cada una < b es
+  // una sacudida; 4 aciertos = capturado (se muestran 3 sacudidas y el
+  // clic). Un fallo en la tirada i rompe la captura tras i sacudidas
+  // (0-3). La probabilidad total es (b / 65536)^4.
+  function catchRateValue(wildPokemon, ballMultiplier) {
     const sp = Data.SPECIES[wildPokemon.speciesId] || { catchRate: 150 };
-    const hpRatio = wildPokemon.hp / Math.max(1, wildPokemon.maxHp);
-    const statusBonus = wildPokemon.status ? 1.35 : 1.0;
-    const baseProb = ((3 - 2 * hpRatio) / 3) * (sp.catchRate / 255) * statusBonus;
-    const catchProb = Math.max(0.18, Math.min(0.95, baseProb * 1.15));
-    const caught = Math.random() < catchProb;
-    const shakes = caught ? 3 : Math.max(1, Math.min(3, Math.floor(Math.random() * 3) + 1));
-    return { caught, shakes };
+    const maxHp = Math.max(1, wildPokemon.maxHp);
+    const ball = ballMultiplier || 1;
+    let a = Math.floor(((3 * maxHp - 2 * wildPokemon.hp) * sp.catchRate * ball) / (3 * maxHp));
+    // Dormido o congelado duplican; cualquier otro estado ×1,5. Hoy el
+    // juego solo tiene parálisis y quemadura, pero la fórmula ya contempla
+    // el ×2 por si un movimiento duerme o congela en el futuro.
+    if (wildPokemon.status === 'sleep' || wildPokemon.status === 'frz') a *= 2;
+    else if (wildPokemon.status) a = Math.floor(a * 1.5);
+    return Math.min(255, a);
+  }
+
+  function shakeThreshold(a) {
+    if (a <= 0) return 0;
+    const s1 = Math.floor(Math.sqrt(Math.floor(16711680 / a)));
+    const s2 = Math.floor(Math.sqrt(s1));
+    if (s2 <= 0) return 0;
+    return Math.floor(1048560 / s2);
+  }
+
+  function rollCatchAttempt(wildPokemon, opts) {
+    const rand = (opts && opts.rand) || Math.random;
+    const ball = (opts && opts.ball) || 1;
+    const a = catchRateValue(wildPokemon, ball);
+    if (a >= 255) return { caught: true, shakes: 3, a, shakeChance: 1 };
+    const b = shakeThreshold(a);
+    let shakes = 0;
+    for (let i = 0; i < 4; i++) {
+      if (Math.floor(rand() * 65536) < b) shakes += 1;
+      else break;
+    }
+    if (shakes === 4) return { caught: true, shakes: 3, a, shakeChance: b / 65536 };
+    return { caught: false, shakes, a, shakeChance: b / 65536 };
   }
 
   function determineFirstActor(playerMon, enemyMon, playerMove, enemyMove, pStages, eStages) {
@@ -232,6 +265,8 @@
     chooseEnemyMove,
     calculateExpGain,
     applyExpAndLevelUp,
+    catchRateValue,
+    shakeThreshold,
     rollCatchAttempt,
     determineFirstActor,
   });

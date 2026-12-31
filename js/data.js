@@ -190,7 +190,7 @@
     pikachu: {
       id: 'pikachu', name: 'Pikachu', types: ['electrico'],
       base: { hp: 35, atk: 58, def: 40, spd: 90 },
-      catchRate: 160, baseExp: 88,
+      catchRate: 190, baseExp: 88,
       moves: ['impactrueno', 'ataque_rapido', 'onda_trueno', 'chispa'],
     },
   });

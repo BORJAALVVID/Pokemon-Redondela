@@ -937,6 +937,9 @@
         await sayBattle(`¡${state.trainer.name} lanzó una Poké Ball!`, 950);
 
         const result = BattleEngine.rollCatchAttempt(battle.enemyActive);
+        // Sacudidas con sus pausas, como en Rojo Fuego: result.shakes es
+        // 0-3 (las que aguanta la bola antes de romperse) y 3 si hay
+        // captura (las 3 sacudidas y luego el clic).
         for (let i = 1; i <= result.shakes; i++) {
           Audio.sfx.blip();
           await sayBattle('.'.repeat(i * 2) + ' ¡La Poké Ball se agita!', 680);
@@ -945,6 +948,7 @@
         if (result.caught) {
           battle.anim.pokeball.shaking = false;
           Audio.sfx.catchSuccess();
+          await sayBattle('¡Atrapado!', 900);
           const caughtMon = battle.enemyActive;
           if (!state.caughtSpecies.includes(caughtMon.speciesId)) state.caughtSpecies.push(caughtMon.speciesId);
           if (state.party.length < 6) {
@@ -960,7 +964,7 @@
         }
 
         battle.anim.pokeball = null;
-        await sayBattle(`¡Oh no! ¡${battle.enemyActive.name} escapó de la Poké Ball!`, 1050);
+        await sayBattle('¡Oh no! ¡El Pokémon se ha escapado de la bola!', 1050);
         await enemyFreeTurn();
         return;
       }
