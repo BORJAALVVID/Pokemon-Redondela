@@ -12,16 +12,23 @@
 
     ui.hydrateStaticSprites();
 
+    const initialMapId = World.DEFAULT_MAP_ID;
+    const initialSpawn = World.getMapDefaultSpawn(initialMapId);
+
     const state = {
       mode: 'title',
-      map: 'outdoor',
+      map: initialMapId,
       trainer: null,
       starterId: null,
-      playerPos: World.getDefaultSpawn(),
-      visualPos: { x: 11, y: 15 },
+      playerPos: { ...initialSpawn },
+      visualPos: { x: initialSpawn.x, y: initialSpawn.y },
+      activeNpcs: World.createMapNpcInstances(initialMapId),
+      healLocation: World.getHealLocation(initialMapId),
       isMoving: false,
       moveFrom: null,
       moveTo: null,
+      pendingWarp: null,
+      pendingConnection: null,
       moveStartMs: 0,
       moveDurationMs: Tokens.timing.stepDurationMs,
       stepFrame: 0,
@@ -71,26 +78,70 @@
       ui.closeModal();
     }
 
+    function enterMap(mapId, pos, opts) {
+      const canonicalId = World.resolveMapId(mapId);
+      const map = World.getMap(canonicalId);
+      const prevMap = World.getMap(state.map);
+      const fallback = World.getMapDefaultSpawn(canonicalId);
+      const safePos = pos && World.isInsideBounds(canonicalId, pos.x, pos.y)
+        ? { x: pos.x, y: pos.y, dir: pos.dir || fallback.dir || 'down' }
+        : { ...fallback };
+
+      state.map = canonicalId;
+      state.playerPos = safePos;
+      state.visualPos = { x: safePos.x, y: safePos.y };
+      state.isMoving = false;
+      state.moveFrom = null;
+      state.moveTo = null;
+      state.pendingWarp = null;
+      state.pendingConnection = null;
+      state.stepFrame = 0;
+      state.bump = null;
+      state.grassRustle = null;
+      state.activeNpcs = World.createMapNpcInstances(canonicalId);
+      npcMove.clear();
+
+      if (map && map.flags.showMapName && (!opts || opts.showBanner !== false)) {
+        if (!opts || !opts.onlyIfNameChanged || !prevMap || prevMap.name !== map.name) {
+          ui.setLocationLabel(map.name);
+        }
+      }
+    }
+
     function loadSavedGame() {
       const saved = Storage.load();
       if (!saved) return;
       state.trainer = saved.trainer;
       state.starterId = (saved.flags && saved.flags.starterId) || saved.party[0].speciesId;
-      // La partida puede estar guardada DENTRO del Centro: se restaura el
-      // mapa interior con su posición; si la posición no es válida dentro,
-      // se cae al punto de entrada del Centro (nunca fuera del mapa).
-      if (saved.map === 'center') {
-        const pos = saved.playerPos || World.getCenterSpawn();
-        state.map = 'center';
-        state.playerPos = World.isCenterWalkable(pos.x, pos.y) ? { ...pos } : World.getCenterSpawn();
-        ui.setLocationLabel('Centro Pokémon');
+
+      // Restaura cualquier mapa registrado (con compatibilidad para saves
+      // antiguos que guardaban 'outdoor' o 'center'); si la posición ya no
+      // es válida o cae sobre un warp de salida, vuelve al spawn seguro.
+      const mapId = World.resolveMapId(saved.map);
+      const savedPos = saved.playerPos;
+      const savedStepWarp = savedPos ? World.getWarpAt(mapId, savedPos.x, savedPos.y) : null;
+      const isValidSavedPos = !!(
+        savedPos &&
+        World.isInsideBounds(mapId, savedPos.x, savedPos.y) &&
+        World.isMapWalkable(mapId, savedPos.x, savedPos.y) &&
+        !(savedStepWarp && savedStepWarp.trigger === 'step')
+      );
+      const restoredPos = isValidSavedPos
+        ? { x: savedPos.x, y: savedPos.y, dir: savedPos.dir || 'down' }
+        : World.getMapDefaultSpawn(mapId);
+
+      if (saved.healLocation && World.hasMap(saved.healLocation.mapId)) {
+        state.healLocation = {
+          mapId: World.resolveMapId(saved.healLocation.mapId),
+          x: saved.healLocation.x,
+          y: saved.healLocation.y,
+          dir: saved.healLocation.dir || 'down',
+        };
       } else {
-        state.map = 'outdoor';
-        state.playerPos = saved.playerPos || World.getDefaultSpawn();
-        ui.setLocationLabel('Alameda de Redondela');
+        state.healLocation = World.getHealLocation(mapId);
       }
-      state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
-      state.isMoving = false;
+
+      enterMap(mapId, restoredPos, { showBanner: true });
       state.party = saved.party;
       state.pcBox = saved.pcBox || [];
       state.bag = saved.bag || { pokeballs: 10, potions: 3 };
@@ -151,10 +202,8 @@
       state.rivalWins = 0;
       state.caughtSpecies = [starter.speciesId];
       state.flags = { starterId: pendingStarterId, rosconGift: false };
-      state.map = 'outdoor';
-      state.playerPos = World.getDefaultSpawn();
-      state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
-      state.isMoving = false;
+      state.healLocation = World.getHealLocation(World.DEFAULT_MAP_ID);
+      enterMap(World.DEFAULT_MAP_ID, World.getMapDefaultSpawn(World.DEFAULT_MAP_ID), { showBanner: true });
       state.stepsSinceEncounter = 0;
 
       Audio.sfx.levelUp();
@@ -215,6 +264,8 @@
 
     function healAtPokeCenter(fromInside) {
       state.party.forEach((p) => Data.healPokemon(p));
+      // Registrar el punto de curación actual (como SetLastHealLocationWarp en Rojo Fuego).
+      state.healLocation = World.getHealLocation(state.map);
       let extraMsg = fromInside
         ? '¡Listo! Tus Pokémon están como nuevos, ¡llenos de energía!'
         : '¡Tus Pokémon están llenos de energía! ¡Vuelve siempre que quieras!';
@@ -252,34 +303,32 @@
       await sleep(300);
     }
 
-    async function enterPokeCenter() {
+    async function executeWarp(warp) {
       if (transitioning || state.mode !== 'overworld' || state.isMoving || dialogueActive) return;
+      const dest = World.resolveWarpDestination(warp);
+      if (!dest) return;
       transitioning = true;
       heldDirs.length = 0;
-      Audio.sfx.confirm();
-      await fadeSwap(() => {
-        state.map = 'center';
-        state.playerPos = World.getCenterSpawn();
-        state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
-        state.isMoving = false;
-        ui.setLocationLabel('Centro Pokémon');
-      });
+      if (dest.sfx === 'door' && Audio.sfx.door) Audio.sfx.door();
+      else Audio.sfx.confirm();
+      const applyDest = () => {
+        enterMap(dest.mapId, { x: dest.x, y: dest.y, dir: dest.dir }, { showBanner: true });
+      };
+      if (dest.transition === 'seamless') {
+        applyDest();
+      } else {
+        await fadeSwap(applyDest);
+      }
       autoSave(false);
       transitioning = false;
     }
 
-    async function exitPokeCenter() {
+    async function executeFadeConnection(conn) {
       if (transitioning || state.mode !== 'overworld' || state.isMoving || dialogueActive) return;
       transitioning = true;
       heldDirs.length = 0;
-      Audio.sfx.confirm();
       await fadeSwap(() => {
-        state.map = 'outdoor';
-        // Justo fuera de la puerta, en el camino gris, mirando hacia fuera.
-        state.playerPos = { x: 5, y: 6, dir: 'down' };
-        state.visualPos = { x: 5, y: 6 };
-        state.isMoving = false;
-        ui.setLocationLabel('Alameda de Redondela');
+        enterMap(conn.destMap, { x: conn.x, y: conn.y, dir: conn.dir }, { showBanner: true, onlyIfNameChanged: true });
       });
       autoSave(false);
       transitioning = false;
@@ -318,14 +367,8 @@
       }, BALLS * BALL_MS + 350);
     }
 
-    function isWalkableHere(x, y) {
-      return state.map === 'center' ? World.isCenterWalkable(x, y) : World.isWalkable(x, y);
-    }
-
     function getInteractionTargetHere() {
-      return state.map === 'center'
-        ? World.getCenterInteractionTarget(state.playerPos)
-        : World.getInteractionTarget(state.playerPos);
+      return World.getMapInteractionTarget(state.map, state.playerPos, state.activeNpcs);
     }
 
     function interactWithNpc(npc) {
@@ -435,12 +478,24 @@
         interactWithNpc(target.npc);
       } else if (target.kind === 'centerHealer') {
         interactWithCenterJoy(target.npc);
-      } else if (target.kind === 'pokecenter') {
-        enterPokeCenter();
-      } else if (target.kind === 'sign') {
-        openDialogue([{ speaker: 'Cartel', text: 'ALAMEDA DE REDONDELA — Norte: Centro Pokémon y Viaducto · Centro: Fuente y Desafío Medalla Alameda · Zonas verdes: Pokémon salvajes Nv. 2-5.' }]);
-      } else if (target.kind === 'fountain') {
-        openDialogue([{ speaker: 'Fuente de la Alameda', text: 'El agua cristalina de la fuente refleja el cielo de Redondela. El Rival espera justo a su lado.' }]);
+      } else if (target.kind === 'warp') {
+        executeWarp(target.warp);
+      } else if (target.text) {
+        openDialogue([{ speaker: target.speaker || '', text: target.text }]);
+      }
+    }
+
+    function triggerStepEncounterIfReady() {
+      const map = World.getMap(state.map);
+      if (!map || !World.isEncounterTile(state.map, state.playerPos.x, state.playerPos.y)) return;
+      // The grass rustles as the player steps into it (FireRed).
+      state.grassRustle = { x: state.playerPos.x, y: state.playerPos.y, until: global.performance.now() + 220 };
+      const ready = state.stepsSinceEncounter >= Tokens.timing.encounterCooldownSteps;
+      const rate = map.encounters && typeof map.encounters.rate === 'number' ? map.encounters.rate : 0.10;
+      if (ready && Math.random() < rate) {
+        state.stepsSinceEncounter = 0;
+        heldDirs.length = 0;
+        startWildBattle();
       }
     }
 
@@ -448,20 +503,13 @@
       if (state.mode !== 'overworld' || state.isMoving || dialogueActive || ui.isModalOpen() || talkLock) return;
       if (transitioning || state.centerHealAnim) return;
       state.playerPos.dir = dir;
-      const vec = World.DIR_VECTORS[dir];
-      const nx = state.playerPos.x + vec.dx;
-      const ny = state.playerPos.y + vec.dy;
-      // Entrar al Centro: andar hacia su puerta (Rojo Fuego).
-      if (state.map === 'outdoor' && World.getTile(nx, ny) === 'D') {
-        enterPokeCenter();
+
+      const step = World.resolveStep(state.map, state.playerPos, dir, state.activeNpcs);
+      if (step.kind === 'warp') {
+        executeWarp(step.warp);
         return;
       }
-      // Salir del Centro: andar sobre la baldosa de la puerta.
-      if (state.map === 'center' && World.getCenterTile(nx, ny) === 'E') {
-        exitPokeCenter();
-        return;
-      }
-      if (!isWalkableHere(nx, ny)) {
+      if (step.kind === 'blocked') {
         // Bump: sound + tiny recoil (FireRed). Throttled while held.
         if (nowMs - lastBumpMs > 260) {
           lastBumpMs = nowMs;
@@ -471,37 +519,59 @@
         return;
       }
 
+      if (step.kind === 'connection' && step.connection.transition === 'fade') {
+        executeFadeConnection(step.connection);
+        return;
+      }
+
+      const map = World.getMap(state.map);
+      const canRun = !!(map && map.flags.allowRunning);
       state.isMoving = true;
-      state.moveFrom = { x: state.playerPos.x, y: state.playerPos.y };
-      state.moveTo = { x: nx, y: ny };
+      state.moveFrom = step.from;
+      state.moveTo = step.to;
+      state.pendingWarp = step.kind === 'step' ? step.onArriveWarp : null;
+      state.pendingConnection = step.kind === 'connection' ? step.connection : null;
       state.moveStartMs = nowMs;
       // Running (B held) is twice as fast, like FireRed's Running Shoes.
-      state.moveDurationMs = bHeld ? Tokens.timing.runDurationMs : Tokens.timing.stepDurationMs;
+      state.moveDurationMs = (bHeld && canRun) ? Tokens.timing.runDurationMs : Tokens.timing.stepDurationMs;
       state.stepFrame = 1;
     }
 
     function finishStep() {
+      const pendingConn = state.pendingConnection;
+      const pendingWarp = state.pendingWarp;
+      state.pendingConnection = null;
+      state.pendingWarp = null;
+
+      if (pendingConn) {
+        enterMap(
+          pendingConn.destMap,
+          { x: pendingConn.x, y: pendingConn.y, dir: pendingConn.dir },
+          { showBanner: true, onlyIfNameChanged: true }
+        );
+        state.stepsSinceEncounter += 1;
+        Audio.sfx.step();
+        triggerStepEncounterIfReady();
+        return;
+      }
+
       state.playerPos.x = state.moveTo.x;
       state.playerPos.y = state.moveTo.y;
       state.visualPos.x = state.playerPos.x;
       state.visualPos.y = state.playerPos.y;
       state.isMoving = false;
+      state.moveFrom = null;
+      state.moveTo = null;
       state.stepFrame = 0;
       state.stepsSinceEncounter += 1;
       Audio.sfx.step();
 
-      // Encuentros solo fuera, en la hierba alta: dentro del Centro no
-      // hay hierba ni combates.
-      if (state.map === 'outdoor' && World.isTallGrass(state.playerPos.x, state.playerPos.y)) {
-        // The grass rustles as the player steps into it (FireRed).
-        state.grassRustle = { x: state.playerPos.x, y: state.playerPos.y, until: global.performance.now() + 220 };
-        const ready = state.stepsSinceEncounter >= Tokens.timing.encounterCooldownSteps;
-        if (ready && Math.random() < 0.10) {
-          state.stepsSinceEncounter = 0;
-          heldDirs.length = 0;
-          startWildBattle();
-        }
+      if (pendingWarp) {
+        executeWarp(pendingWarp);
+        return;
       }
+
+      triggerStepEncounterIfReady();
     }
     function waitBattleTap(ms) {
       return new Promise((resolve) => {
@@ -540,10 +610,10 @@
       return list.findIndex((p) => p.hp > 0);
     }
 
-    const WANDERERS = new Set(['abuelo', 'roscon']);
     function updateNpcWander(nowMs) {
-      for (const npc of World.NPCS) {
-        if (!WANDERERS.has(npc.id)) continue;
+      if (!state.activeNpcs || state.activeNpcs.length === 0) return;
+      for (const npc of state.activeNpcs) {
+        if (npc.movementType !== 'wander') continue;
         let mv = npcMove.get(npc.id);
         if (!mv) {
           mv = { from: null, to: null, startMs: 0, nextMoveAt: nowMs + 1500 + Math.random() * 3500, stepFrame: 0 };
@@ -562,22 +632,30 @@
             npc.y = mv.to.y;
             npc.vx = npc.x;
             npc.vy = npc.y;
+            npc.targetX = null;
+            npc.targetY = null;
             npc.stepFrame = 0;
             mv.to = null;
             mv.nextMoveAt = nowMs + 2000 + Math.random() * 4000;
           }
           continue;
         }
-        if (nowMs >= mv.nextMoveAt && !dialogueActive && !talkLock) {
+        if (nowMs >= mv.nextMoveAt && !dialogueActive && !talkLock && !transitioning) {
           const dirs = ['up', 'down', 'left', 'right'];
           const dir = dirs[Math.floor(Math.random() * dirs.length)];
           const vec = World.DIR_VECTORS[dir];
           const nx = npc.x + vec.dx;
           const ny = npc.y + vec.dy;
           npc.dir = dir;
-          if (World.isWalkable(nx, ny) && !(state.playerPos.x === nx && state.playerPos.y === ny)) {
+          const hitsPlayer =
+            (state.playerPos.x === nx && state.playerPos.y === ny) ||
+            (state.moveTo && state.moveTo.x === nx && state.moveTo.y === ny);
+          const hitsWarp = World.getWarpAt(state.map, nx, ny) !== null;
+          if (!hitsPlayer && !hitsWarp && World.isMapWalkable(state.map, nx, ny, state.activeNpcs)) {
             mv.from = { x: npc.x, y: npc.y };
             mv.to = { x: nx, y: ny };
+            npc.targetX = nx;
+            npc.targetY = ny;
             mv.startMs = nowMs;
           } else {
             mv.nextMoveAt = nowMs + 1500 + Math.random() * 3000;
@@ -814,11 +892,9 @@
         await sayBattle('¡No te quedan Pokémon!', 1200);
         await sayBattle('Corriste al Centro Pokémon de la Alameda...', 1450);
         state.party.forEach((p) => Data.healPokemon(p));
-        // El desmayo te deja fuera, en el respawn del Centro.
-        state.map = 'outdoor';
-        state.playerPos = World.getPokeCenterRespawn();
-        ui.setLocationLabel('Alameda de Redondela');
-        state.visualPos = { x: state.playerPos.x, y: state.playerPos.y };
+        // El desmayo devuelve al último healLocation registrado (como en Rojo Fuego).
+        const respawn = state.healLocation || World.getHealLocation(state.map);
+        enterMap(respawn.mapId, { x: respawn.x, y: respawn.y, dir: respawn.dir }, { showBanner: true });
         Audio.sfx.heal();
         endBattle('loss');
         return true;
@@ -1228,10 +1304,8 @@
               tryStartStep(dir, nowMs);
             }
           }
-          // Los NPC de fuera no vagan mientras estás dentro del Centro.
-          if (state.map === 'outdoor') updateNpcWander(nowMs);
-          if (state.map === 'center') renderer.renderCenter(state, nowMs);
-          else renderer.renderOverworld(state, nowMs);
+          updateNpcWander(nowMs);
+          renderer.renderMap(state, nowMs);
         } else if (state.mode === 'battle' && battle) {
           renderer.renderBattle(battle, nowMs);
         }

@@ -38,8 +38,8 @@
       return ((n ^ (n >>> 16)) >>> 0);
     }
 
-    function isPathLike(tx, ty) {
-      const t = World.getTile(tx, ty);
+    function isPathLike(mapId, tx, ty) {
+      const t = World.getMapTile(mapId, tx, ty);
       return t === 'P' || t === 'B';
     }
 
@@ -88,13 +88,13 @@
       ctx.fillRect(px, py + s - 1, s, 1);
     }
 
-    function drawSandPath(ctx, px, py, tx, ty) {
+    function drawSandPath(ctx, map, px, py, tx, ty) {
       const s = C.tileSize;
       const h = hash2d(tx, ty);
 
       // Light grey stone path from the PokéCenter door (reference), not
-      // sand: the two tiles straight below the door, down to the main path.
-      if (tx === 5 && (ty === 6 || ty === 7)) {
+      // sand: driven by map.apronSet (derived from pokecenter_facade overlays).
+      if (map.apronSet && map.apronSet.has(tx + ',' + ty)) {
         ctx.fillStyle = '#d8dce0';
         ctx.fillRect(px, py, s, s);
         ctx.fillStyle = '#eef0f2';
@@ -107,10 +107,10 @@
         ctx.fillStyle = '#a8adb2';
         ctx.fillRect(px + 4, py + 8, 2, 1);
         // Borders where the grey path meets grass (same structure as sand)
-        const n = isPathLike(tx, ty - 1);
-        const so = isPathLike(tx, ty + 1);
-        const w = isPathLike(tx - 1, ty);
-        const e = isPathLike(tx + 1, ty);
+        const n = isPathLike(map.id, tx, ty - 1);
+        const so = isPathLike(map.id, tx, ty + 1);
+        const w = isPathLike(map.id, tx - 1, ty);
+        const e = isPathLike(map.id, tx + 1, ty);
         if (!n) {
           ctx.fillStyle = Col.grassDark;
           ctx.fillRect(px, py, s, 1);
@@ -175,10 +175,10 @@
       }
 
       // Auto-tile borders where path meets grass/tall grass
-      const n = isPathLike(tx, ty - 1);
-      const so = isPathLike(tx, ty + 1);
-      const w = isPathLike(tx - 1, ty);
-      const e = isPathLike(tx + 1, ty);
+      const n = isPathLike(map.id, tx, ty - 1);
+      const so = isPathLike(map.id, tx, ty + 1);
+      const w = isPathLike(map.id, tx - 1, ty);
+      const e = isPathLike(map.id, tx + 1, ty);
 
       if (!n) {
         ctx.fillStyle = Col.grassDark;
@@ -364,7 +364,7 @@
       return ((hash2d(tx, ty) % 2) === 0) ? -17 : -16;
     }
 
-    function drawTreeBase(ctx, px, py, tx, ty) {
+    function drawTreeBase(ctx, map, px, py, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
       const top = treeTop(tx, ty);
       // Dark shadow ellipse under the tree (drawn first: trunk and
@@ -402,14 +402,14 @@
       }
 
       // Subtle decorative park fence rail along side tree borders
-      const rightTile = World.getTile(tx + 1, ty);
-      const leftTile = World.getTile(tx - 1, ty);
+      const rightTile = World.getMapTile(map.id, tx + 1, ty);
+      const leftTile = World.getMapTile(map.id, tx - 1, ty);
       if (tx === 1 && (rightTile === '.' || rightTile === 'P')) {
         ctx.fillStyle = Col.fenceDark;
         ctx.fillRect(px + 14, py + 6, 2, 10);
         ctx.fillStyle = Col.fenceWood;
         ctx.fillRect(px + 14, py + 7, 1, 8);
-      } else if (tx === World.getMapWidth() - 2 && (leftTile === '.' || leftTile === 'P')) {
+      } else if (tx === map.width - 2 && (leftTile === '.' || leftTile === 'P')) {
         ctx.fillStyle = Col.fenceDark;
         ctx.fillRect(px, py + 6, 2, 10);
         ctx.fillStyle = Col.fenceWood;
@@ -442,8 +442,8 @@
       ctx.fillRect(px + 9, py + top + 2, 1, 1);
     }
 
-    function drawBench(ctx, px, py, tx, ty) {
-      drawSandPath(ctx, px, py, tx, ty);
+    function drawBench(ctx, map, px, py, tx, ty) {
+      drawSandPath(ctx, map, px, py, tx, ty);
 
       // Shadow beneath bench
       ctx.fillStyle = Col.shadow;
@@ -453,7 +453,7 @@
       // benches face south, towards it too): flip the body vertically so
       // the backrest sits at the bottom of the tile. The shadow stays
       // underneath, as with every other object.
-      const faceNorth = ty >= 12;
+      const faceNorth = ty >= Math.floor(map.height * 0.6);
       ctx.save();
       if (faceNorth) {
         ctx.translate(0, 2 * py + C.tileSize);
@@ -500,17 +500,17 @@
       ctx.restore();
     }
 
-    function drawFountain(ctx, px, py, timeMs, tx, ty) {
+    function drawFountain(ctx, map, px, py, timeMs, tx, ty) {
       const s = C.tileSize;
       const pulse = Math.floor(timeMs / 220) % 3;
 
-      const hasN = World.getTile(tx, ty - 1) === 'F';
-      const hasS = World.getTile(tx, ty + 1) === 'F';
-      const hasW = World.getTile(tx - 1, ty) === 'F';
-      const hasE = World.getTile(tx + 1, ty) === 'F';
+      const hasN = World.getMapTile(map.id, tx, ty - 1) === 'F';
+      const hasS = World.getMapTile(map.id, tx, ty + 1) === 'F';
+      const hasW = World.getMapTile(map.id, tx - 1, ty) === 'F';
+      const hasE = World.getMapTile(map.id, tx + 1, ty) === 'F';
 
       // Base sand beneath stone basin
-      drawSandPath(ctx, px, py, tx, ty);
+      drawSandPath(ctx, map, px, py, tx, ty);
 
       // Fill entire tile with shimmering deep cerulean water first
       ctx.fillStyle = Col.waterDeep;
@@ -721,7 +721,7 @@
       }
     }
 
-    function drawViaduct(ctx, px, py, tx, ty) {
+    function drawViaduct(ctx, map, px, py, tx, ty) {
       const s = C.tileSize;
       // Stone deck top
       ctx.fillStyle = Col.viaductOutline;
@@ -754,7 +754,7 @@
       ctx.fillRect(px + 11, py + 8, 2, 1);
 
       // Decorative wooden park railing along the bottom edge facing the Alameda
-      const below = World.getTile(tx, ty + 1);
+      const below = World.getMapTile(map.id, tx, ty + 1);
       if (below !== 'V' && below !== 'T') {
         ctx.fillStyle = Col.fenceDark;
         ctx.fillRect(px, py + 13, s, 1);
@@ -775,15 +775,15 @@
     // the corner trees (row 1) draw their bases over it, in front.
     // Fallback: if the image is missing (Node / failed load), the old
     // per-tile grey rects draw instead, so the viaduct never vanishes.
-    function drawViaductStrip(ctx, camX, camY) {
+    function drawViaductStrip(ctx, map, camX, camY) {
       const s = C.tileSize;
-      if (camY >= 2 * s) return; // rows 0-1 off screen
-      const strip = Sprites.getViaductStrip();
+      if (map.id !== 'alameda' || camY >= 2 * s) return; // rows 0-1 off screen or other map
+      const strip = Sprites.getViaductStrip && Sprites.getViaductStrip();
       if (!strip || !strip.naturalWidth) {
         for (let ty = 0; ty < 2; ty++) {
-          for (let tx = 0; tx < World.getMapWidth(); tx++) {
-            if (World.getTile(tx, ty) !== 'V') continue;
-            drawViaduct(ctx, tx * s - camX, ty * s - camY, tx, ty);
+          for (let tx = 0; tx < map.width; tx++) {
+            if (World.getMapTile(map.id, tx, ty) !== 'V') continue;
+            drawViaduct(ctx, map, tx * s - camX, ty * s - camY, tx, ty);
           }
         }
         return;
@@ -791,7 +791,7 @@
       ctx.imageSmoothingEnabled = false;
       const w = 4 * s; // 64 px per module
       const h = 2 * s; // 32 px tall
-      const modules = Math.ceil(World.getMapWidth() / 4); // 6 across
+      const modules = Math.ceil(map.width / 4); // 6 across
       for (let i = 0; i < modules; i++) {
         ctx.drawImage(strip, i * w - camX, -camY, w, h);
       }
@@ -810,9 +810,10 @@
     // warp to the interior still works; only the drawing changes.
     // Fallback: if the image is missing (Node / failed load), the
     // per-tile code drawing runs instead, so the building never vanishes.
-    function drawPokeCenterImage(ctx, camX, camY) {
+    function drawPokeCenterImage(ctx, map, camX, camY) {
+      if (map.id !== 'alameda') return;
       const s = C.tileSize;
-      const img = Sprites.getPokeCenter();
+      const img = Sprites.getPokeCenter && Sprites.getPokeCenter();
       if (!img || !img.naturalWidth) return;
       const x = 3 * s; // col 3
       const y = 2 * s - 8; // row 2, with the 8 px roof overhang
@@ -826,10 +827,10 @@
     // House roofs, parameterised by palette so the PokéCenter (red), the
     // orange-roof house and the purple-roof house share one harmonious
     // drawing style. roofChar is the tile letter of this roof ('R'/'A'/'M').
-    function drawRoof(ctx, px, py, tx, ty, roofChar, pal) {
+    function drawRoof(ctx, map, px, py, tx, ty, roofChar, pal) {
       const s = C.tileSize;
-      const hasN = World.getTile(tx, ty - 1) === roofChar;
-      const hasS = World.getTile(tx, ty + 1) === roofChar;
+      const hasN = World.getMapTile(map.id, tx, ty - 1) === roofChar;
+      const hasS = World.getMapTile(map.id, tx, ty + 1) === roofChar;
 
       ctx.fillStyle = pal.base;
       ctx.fillRect(px, py, s, s);
@@ -844,8 +845,8 @@
       // in front of the viaduct. The orange/purple houses keep the
       // shingle rows below.
       if (roofChar === 'R') {
-        const leftEdge = World.getTile(tx - 1, ty) !== roofChar;
-        const rightEdge = World.getTile(tx + 1, ty) !== roofChar;
+        const leftEdge = World.getMapTile(map.id, tx - 1, ty) !== roofChar;
+        const rightEdge = World.getMapTile(map.id, tx + 1, ty) !== roofChar;
         const topY = hasN ? py : py - 8;
         const botY = py + s;
         ctx.fillStyle = pal.base;
@@ -926,12 +927,12 @@
     // a window. wallChar is the tile letter ('C'/'a'/'m'); doorOnly when
     // this wall type has its own door (houses, not the PokéCenter — its
     // door is the dedicated 'D' tile).
-    function drawWall(ctx, px, py, tx, ty, wallChar, pal, doorOnly) {
+    function drawWall(ctx, map, px, py, tx, ty, wallChar, pal, doorOnly) {
       const s = C.tileSize;
-      const hasS = World.getTile(tx, ty + 1) === wallChar || World.getTile(tx, ty + 1) === 'D';
+      const hasS = World.getMapTile(map.id, tx, ty + 1) === wallChar || World.getMapTile(map.id, tx, ty + 1) === 'D';
       const isDoorTile = doorOnly &&
-        World.getTile(tx - 1, ty) === wallChar &&
-        World.getTile(tx + 1, ty) === wallChar;
+        World.getMapTile(map.id, tx - 1, ty) === wallChar &&
+        World.getMapTile(map.id, tx + 1, ty) === wallChar;
 
       // Warm stucco wall
       ctx.fillStyle = pal.wall;
@@ -943,7 +944,7 @@
       ctx.fillRect(px, py, 1, s);
 
       // Roof cast shadow on upper wall row
-      const above = World.getTile(tx, ty - 1);
+      const above = World.getMapTile(map.id, tx, ty - 1);
       if (above === 'R' || above === 'A' || above === 'M') {
         ctx.fillStyle = 'rgba(28, 36, 48, 0.25)';
         ctx.fillRect(px, py, s, 2);
@@ -981,8 +982,8 @@
       // red "P.C." letters on the bottom-left tile — window above (row 4),
       // letters below (row 5), like the reference composition.
       if (wallChar === 'C') {
-        const leftEdge = World.getTile(tx - 1, ty) !== 'C' && World.getTile(tx - 1, ty) !== 'D';
-        const rightEdge = World.getTile(tx + 1, ty) !== 'C' && World.getTile(tx + 1, ty) !== 'D';
+        const leftEdge = World.getMapTile(map.id, tx - 1, ty) !== 'C' && World.getMapTile(map.id, tx - 1, ty) !== 'D';
+        const rightEdge = World.getMapTile(map.id, tx + 1, ty) !== 'C' && World.getMapTile(map.id, tx + 1, ty) !== 'D';
         if (leftEdge) {
           ctx.fillStyle = 'rgba(64, 80, 100, 0.25)';
           ctx.fillRect(px, py, 2, s);
@@ -991,10 +992,10 @@
           ctx.fillStyle = 'rgba(64, 80, 100, 0.25)';
           ctx.fillRect(px + s - 2, py, 2, s);
         }
-        const below = World.getTile(tx, ty + 1);
+        const below = World.getMapTile(map.id, tx, ty + 1);
         if (leftEdge && below !== 'C' && below !== 'D') {
           // Bottom-left facade tile: no window — the big red "P.C."
-          // letters are drawn in the overlay pass (renderOverworld),
+          // letters are drawn in the overlay pass (renderMap),
           // at 2x scale, spanning into the next tile.
           return;
         }
@@ -1105,15 +1106,15 @@
     // sun glints and foam, stone rim auto-tiled like the fountain, rounded
     // corners cut back to grass, and a lily pad or two. Water Pokémon swim
     // here as decoration (drawn as entities on top of the water).
-    function drawPond(ctx, px, py, timeMs, tx, ty) {
+    function drawPond(ctx, map, px, py, timeMs, tx, ty) {
       const s = C.tileSize;
       const pulse = Math.floor(timeMs / 240) % 3;
       const h = hash2d(tx + 7, ty + 13);
 
-      const hasN = World.getTile(tx, ty - 1) === 'O';
-      const hasS = World.getTile(tx, ty + 1) === 'O';
-      const hasW = World.getTile(tx - 1, ty) === 'O';
-      const hasE = World.getTile(tx + 1, ty) === 'O';
+      const hasN = World.getMapTile(map.id, tx, ty - 1) === 'O';
+      const hasS = World.getMapTile(map.id, tx, ty + 1) === 'O';
+      const hasW = World.getMapTile(map.id, tx - 1, ty) === 'O';
+      const hasE = World.getMapTile(map.id, tx + 1, ty) === 'O';
 
       // One smooth water surface: the whole tile is mid blue — the old
       // 1px deep-blue inset around every tile drew a grid and the pond
@@ -1228,11 +1229,11 @@
 
     // Wooden park fence: two horizontal rails with vertical posts, rails
     // run through to neighbouring fence tiles, end posts cap the run.
-    function drawFence(ctx, px, py, tx, ty) {
+    function drawFence(ctx, map, px, py, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
       const s = C.tileSize;
-      const hasW = World.getTile(tx - 1, ty) === 'N';
-      const hasE = World.getTile(tx + 1, ty) === 'N';
+      const hasW = World.getMapTile(map.id, tx - 1, ty) === 'N';
+      const hasE = World.getMapTile(map.id, tx + 1, ty) === 'N';
 
       // Soft shadow under the fence
       ctx.fillStyle = Col.shadow;
@@ -1329,10 +1330,8 @@
       m: { wall: Col.housePurpleWall, shade: Col.housePurpleWallShade, trim: Col.housePurpleTrim, trimLight: Col.housePurpleTrimLight, door: '#6c4a28', doorLight: '#96703e', doorDark: '#4c3018' },
     };
 
-    // Park lamps (farolas) beside the main paths, FireRed style: a dark
-    // iron post with a warm glowing head. They stand on grass tiles next
-    // to the paths, so the map, collisions and walkable paths are untouched.
-    const LAMP_SPOTS = { '8,7': 1, '16,7': 1, '6,9': 1, '18,10': 1, '8,13': 1, '16,13': 1 };
+    // Park lamps (farolas) beside the main paths, FireRed style: driven by
+    // each map's lampSet (so adding new maps never leaks Alameda's lamps).
     function drawLamp(ctx, px, py) {
       // Ground shadow at the base
       ctx.fillStyle = Col.shadow;
@@ -1355,31 +1354,31 @@
       ctx.fillRect(px + 11, py + 3, 1, 1);
     }
 
-    function drawTile(ctx, tile, px, py, timeMs, tx, ty) {
-      if (tile === 'P') return drawSandPath(ctx, px, py, tx, ty);
+    function drawOverworldTile(ctx, map, tile, px, py, timeMs, tx, ty) {
+      if (tile === 'P') return drawSandPath(ctx, map, px, py, tx, ty);
       if (tile === 'G') return drawTallGrass(ctx, px, py, timeMs, tx, ty);
       if (tile === 'W') return drawFlowers(ctx, px, py, timeMs, tx, ty);
-      if (tile === 'T') return drawTreeBase(ctx, px, py, tx, ty);
-      if (tile === 'B') return drawBench(ctx, px, py, tx, ty);
-      if (tile === 'F') return drawFountain(ctx, px, py, timeMs, tx, ty);
-      if (tile === 'V') return; // viaduct strip (image), drawn once before the tile loop
+      if (tile === 'T') return drawTreeBase(ctx, map, px, py, tx, ty);
+      if (tile === 'B') return drawBench(ctx, map, px, py, tx, ty);
+      if (tile === 'F') return drawFountain(ctx, map, px, py, timeMs, tx, ty);
+      if (tile === 'V') return map.id === 'alameda' ? undefined : drawViaduct(ctx, map, px, py, tx, ty); // viaduct strip (image) drawn once on alameda
       // PokéCenter building (image): when the image is loaded it covers
       // the whole footprint (roof 'R', facade 'C', door 'D'), so the
       // per-tile code drawing is skipped. When the image is missing, the
       // code drawing below runs as before (fallback).
-      if ((tile === 'R' || tile === 'C' || tile === 'D') && Sprites.getPokeCenter()) return;
-      if (tile === 'R') return drawRoof(ctx, px, py, tx, ty, 'R', ROOF_PALS.R);
-      if (tile === 'A') return drawRoof(ctx, px, py, tx, ty, 'A', ROOF_PALS.A);
-      if (tile === 'M') return drawRoof(ctx, px, py, tx, ty, 'M', ROOF_PALS.M);
-      if (tile === 'C') return drawWall(ctx, px, py, tx, ty, 'C', WALL_PALS.C, false);
-      if (tile === 'a') return drawWall(ctx, px, py, tx, ty, 'a', WALL_PALS.a, true);
-      if (tile === 'm') return drawWall(ctx, px, py, tx, ty, 'm', WALL_PALS.m, true);
+      if (map.id === 'alameda' && (tile === 'R' || tile === 'C' || tile === 'D') && Sprites.getPokeCenter && Sprites.getPokeCenter()) return;
+      if (tile === 'R') return drawRoof(ctx, map, px, py, tx, ty, 'R', ROOF_PALS.R);
+      if (tile === 'A') return drawRoof(ctx, map, px, py, tx, ty, 'A', ROOF_PALS.A);
+      if (tile === 'M') return drawRoof(ctx, map, px, py, tx, ty, 'M', ROOF_PALS.M);
+      if (tile === 'C') return drawWall(ctx, map, px, py, tx, ty, 'C', WALL_PALS.C, false);
+      if (tile === 'a') return drawWall(ctx, map, px, py, tx, ty, 'a', WALL_PALS.a, true);
+      if (tile === 'm') return drawWall(ctx, map, px, py, tx, ty, 'm', WALL_PALS.m, true);
       if (tile === 'D') return drawDoor(ctx, px, py);
       if (tile === 'S') return drawSign(ctx, px, py, tx, ty);
-      if (tile === 'O') return drawPond(ctx, px, py, timeMs, tx, ty);
-      if (tile === 'N') return drawFence(ctx, px, py, tx, ty);
+      if (tile === 'O') return drawPond(ctx, map, px, py, timeMs, tx, ty);
+      if (tile === 'N') return drawFence(ctx, map, px, py, tx, ty);
       if (tile === 'U') return drawBush(ctx, px, py, tx, ty);
-      if (LAMP_SPOTS[tx + ',' + ty]) {
+      if (map.lampSet && map.lampSet.has(tx + ',' + ty)) {
         drawGrassBase(ctx, px, py, tx, ty);
         drawLamp(ctx, px, py);
         return;
@@ -1387,10 +1386,78 @@
       return drawGrassBase(ctx, px, py, tx, ty);
     }
 
-    function renderOverworld(state, timeMs) {
+    function drawPokeCenterFacadeOverlay(ctx, ov, camX, camY) {
       const s = C.tileSize;
-      const mapW = World.getMapWidth() * s;
-      const mapH = World.getMapHeight() * s;
+      // Poké Ball sign on the facade above the door (reference): SMALL —
+      // the ball is ~1/5 of the 80 px building width (16 px), centred on
+      // the door, overlapping the roof's lower edge only slightly.
+      const ballCX = ov.doorX * s - camX + 8;
+      const ballCY = (ov.doorY - 1) * s - camY + 2;
+      const ballR = 8;
+      ctx.fillStyle = Col.pokecenterRoofOutline;
+      ctx.fillRect(ballCX - 12, ballCY - 4, 24, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ballCX - 11, ballCY - 3, 22, 6);
+      for (let dy = -ballR - 1; dy <= ballR + 1; dy++) {
+        const half = Math.floor(Math.sqrt((ballR + 1) * (ballR + 1) - dy * dy));
+        ctx.fillStyle = Col.pokecenterRoofOutline;
+        ctx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
+      }
+      for (let dy = -ballR; dy <= ballR; dy++) {
+        const half = Math.floor(Math.sqrt(ballR * ballR - dy * dy));
+        ctx.fillStyle = dy === 0 ? Col.outline : (dy < 0 ? Col.pokecenterRoof : '#ffffff');
+        ctx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ballCX - 2, ballCY - 2, 5, 5);
+      ctx.fillStyle = Col.outline;
+      ctx.fillRect(ballCX - 2, ballCY - 2, 5, 1);
+      ctx.fillRect(ballCX - 2, ballCY + 2, 5, 1);
+      ctx.fillRect(ballCX - 2, ballCY - 2, 1, 5);
+      ctx.fillRect(ballCX + 2, ballCY - 2, 1, 5);
+      ctx.fillStyle = Col.pokecenterRoof;
+      ctx.fillRect(ballCX - 1, ballCY - 1, 3, 3);
+
+      // Big red "P.C." letters on the lower-left facade (2x glyphs, 10 px tall)
+      drawPcLettersBig(ctx, ov.leftWallX * s + 1 - camX, ov.bottomWallY * s + 3 - camY);
+    }
+
+    function drawMapOverlays(ctx, map, camX, camY, state, timeMs) {
+      if (!map.overlays || map.overlays.length === 0) return;
+      const s = C.tileSize;
+      for (const ov of map.overlays) {
+        if (ov.kind === 'pokecenter_facade') {
+          if (Sprites.getPokeCenter && Sprites.getPokeCenter()) continue;
+          drawPokeCenterFacadeOverlay(ctx, ov, camX, camY);
+        } else if (ov.kind === 'heal_machine') {
+          drawHealMachine(ctx, ov.x * s - camX, ov.y * s - camY, state, timeMs);
+        }
+      }
+    }
+
+    function drawExclaimBubble(ctx, dx, dy, timeMs) {
+      const bob = Math.floor(timeMs / 160) % 2;
+      ctx.fillStyle = Col.outline;
+      ctx.fillRect(dx + 9, dy - 9 + bob, 6, 7);
+      ctx.fillStyle = Col.gold;
+      ctx.fillRect(dx + 10, dy - 8 + bob, 4, 5);
+      ctx.fillStyle = Col.outline;
+      ctx.fillRect(dx + 11, dy - 7 + bob, 2, 2);
+      ctx.fillRect(dx + 11, dy - 4 + bob, 2, 1);
+    }
+
+    /**
+     * Unified FireRed map renderer: renders any registered map (outdoor or
+     * interior, any dimensions, with or without edge connections) using its
+     * header, tileset, overlays, decorations, and active NPCs.
+     */
+    function renderMap(state, timeMs) {
+      const map = World.getMap(state.map);
+      if (!map) return;
+      const tileset = World.getTileset(map.tileset);
+      const s = C.tileSize;
+      const mapW = map.width * s;
+      const mapH = map.height * s;
 
       // Bump recoil: the player leans 2 px toward the wall and back (FireRed).
       let bumpDX = 0;
@@ -1407,150 +1474,128 @@
       const px = state.visualPos.x * s;
       const py = state.visualPos.y * s;
 
-      // Camera bias near the top of the map: the PokéCenter roof (rows 2-3)
-      // was cut off when the player stood on the path below the building
-      // (rows 8-9), because a player-centred camera only shows rows 4+.
-      // The ramp (max 72 px, 24 px/row) pulls the whole building into
-      // frame while the player walks the path below it, and it also pulls
-      // the 2-tile stone viaduct (rows 0-1) fully into frame when the
-      // player is at row 9 or above (camY hits 0 there). The player simply
-      // sits a little lower on screen — never centred on a cut roof. At
-      // row 10 (fountain level) the viaduct may leave the frame again, as
-      // in FireRed when you walk away from a building.
-      const playerRow = Math.floor(state.visualPos.y);
-      const topBias = Math.max(0, Math.min(72, (12 - playerRow) * 24));
+      // Universal FireRed camera:
+      // - Maps that fit inside the 240x160 viewport (e.g. 15x10 PokéCenter or smaller
+      //   house interiors) stay fixed and centered in the GBA frame.
+      // - Larger maps follow the player smoothly, clamping on closed borders while
+      //   allowing seamless scroll across connected map edges.
+      let camX = 0;
+      let camY = 0;
+      const hasWest = World.hasConnection(map.id, 'west');
+      const hasEast = World.hasConnection(map.id, 'east');
+      const hasNorth = World.hasConnection(map.id, 'north');
+      const hasSouth = World.hasConnection(map.id, 'south');
 
-      let camX = Math.floor(px - C.width / 2 + s / 2);
-      let camY = Math.floor(py - C.height / 2 + s / 2 - topBias);
-      camX = Math.max(0, Math.min(mapW - C.width, camX));
-      camY = Math.max(0, Math.min(mapH - C.height, camY));
+      if (mapW <= C.width && !hasWest && !hasEast) {
+        camX = -Math.floor((C.width - mapW) / 2);
+      } else {
+        camX = Math.floor(px - C.width / 2 + s / 2);
+        if (!hasWest) camX = Math.max(0, camX);
+        if (!hasEast) camX = Math.min(Math.max(0, mapW - C.width), camX);
+      }
 
-      // The whole scene is drawn to the offscreen buffer first; the 1:1
-      // blit at the end copies it to the screen. All drawing below happens
-      // in offscreen coordinates.
-      oCtx.clearRect(0, 0, C.width, C.height);
+      if (mapH <= C.height && !hasNorth && !hasSouth) {
+        camY = -Math.floor((C.height - mapH) / 2);
+      } else {
+        let topBias = 0;
+        if (map.camera && map.camera.topBiasMax > 0) {
+          const playerRow = Math.floor(state.visualPos.y);
+          topBias = Math.max(
+            0,
+            Math.min(map.camera.topBiasMax, (map.camera.topBiasStartRow - playerRow) * map.camera.topBiasPerRow)
+          );
+        }
+        camY = Math.floor(py - C.height / 2 + s / 2 - topBias);
+        if (!hasNorth) camY = Math.max(0, camY);
+        if (!hasSouth) camY = Math.min(Math.max(0, mapH - C.height), camY);
+      }
 
-      // Stone viaduct strip (rows 0-1), drawn once before the tiles.
-      drawViaductStrip(oCtx, camX, camY);
+      oCtx.fillStyle = (tileset && tileset.backgroundColor) || '#10141c';
+      oCtx.fillRect(0, 0, C.width, C.height);
 
-      // PokéCenter building (image), drawn once over its footprint.
-      drawPokeCenterImage(oCtx, camX, camY);
+      // Stone viaduct strip (rows 0-1) and PokéCenter image (drawn once over footprint).
+      drawViaductStrip(oCtx, map, camX, camY);
+      drawPokeCenterImage(oCtx, map, camX, camY);
 
-      const startCol = Math.max(0, Math.floor(camX / s));
-      const endCol = Math.min(World.getMapWidth() - 1, Math.ceil((camX + C.width) / s));
-      const startRow = Math.max(0, Math.floor(camY / s));
-      const endRow = Math.min(World.getMapHeight() - 1, Math.ceil((camY + C.height) / s));
+      let startCol = Math.floor(camX / s);
+      let endCol = Math.ceil((camX + C.width) / s);
+      let startRow = Math.floor(camY / s);
+      let endRow = Math.ceil((camY + C.height) / s);
+      if (!hasWest) startCol = Math.max(0, startCol);
+      if (!hasEast) endCol = Math.min(map.width - 1, endCol);
+      if (!hasNorth) startRow = Math.max(0, startRow);
+      if (!hasSouth) endRow = Math.min(map.height - 1, endRow);
 
-      // Visible trees, for their overhanging canopies (drawn as Y-sorted
-      // entities below, so they cover a player standing right above).
+      // Visible trees, for their overhanging canopies (drawn as Y-sorted entities).
       const visibleTrees = [];
       for (let ty = startRow; ty <= endRow; ty++) {
         for (let tx = startCol; tx <= endCol; tx++) {
-          const tile = World.getTile(tx, ty);
-          drawTile(oCtx, tile, tx * s - camX, ty * s - camY, timeMs, tx, ty);
-          if (tile === 'T') visibleTrees.push({ tx, ty, px: tx * s - camX, py: ty * s - camY });
+          const sample = World.getTileSample(map.id, tx, ty);
+          const sampleMap = sample.map || map;
+          const sampleTileset = World.getTileset(sampleMap.tileset);
+          const screenX = tx * s - camX;
+          const screenY = ty * s - camY;
+          if (sampleTileset && sampleTileset.rendererKind === 'interior') {
+            drawCenterTile(oCtx, sample.tile, screenX, screenY, sample.tx, sample.ty);
+          } else {
+            drawOverworldTile(oCtx, sampleMap, sample.tile, screenX, screenY, timeMs, sample.tx, sample.ty);
+            if (sample.tile === 'T') {
+              visibleTrees.push({ tx: sample.tx, ty: sample.ty, sortY: ty, px: screenX, py: screenY });
+            }
+          }
         }
       }
 
-      // Poké Ball sign and "P.C." letters (code-drawn): only when the
-      // image building is NOT loaded — the image already carries the
-      // ball on the roof and the "P.C." above the door.
-      if (!Sprites.getPokeCenter()) {
-      // Poké Ball sign on the facade above the door (reference): SMALL —
-      // the ball is ~1/5 of the 80 px building width (16 px), centred on
-      // the door, overlapping the roof's lower edge only slightly. The
-      // previous round's 24 px ball covered half the facade. White mount,
-      // red top half, white bottom half, red centre button.
-      const ballCX = 5 * s - camX + 8;
-      const ballCY = 4 * s - camY + 2;
-      const ballR = 8;
-      // White mount bar behind the ball
-      oCtx.fillStyle = Col.pokecenterRoofOutline;
-      oCtx.fillRect(ballCX - 12, ballCY - 4, 24, 8);
-      oCtx.fillStyle = '#ffffff';
-      oCtx.fillRect(ballCX - 11, ballCY - 3, 22, 6);
-      // Ball: dark rim first (1 px larger), then red top / white bottom
-      for (let dy = -ballR - 1; dy <= ballR + 1; dy++) {
-        const half = Math.floor(Math.sqrt((ballR + 1) * (ballR + 1) - dy * dy));
-        oCtx.fillStyle = Col.pokecenterRoofOutline;
-        oCtx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
-      }
-      for (let dy = -ballR; dy <= ballR; dy++) {
-        const half = Math.floor(Math.sqrt(ballR * ballR - dy * dy));
-        oCtx.fillStyle = dy === 0 ? Col.outline : (dy < 0 ? Col.pokecenterRoof : '#ffffff');
-        oCtx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
-      }
-      // Centre button: white ring, dark edge, red middle
-      oCtx.fillStyle = '#ffffff';
-      oCtx.fillRect(ballCX - 2, ballCY - 2, 5, 5);
-      oCtx.fillStyle = Col.outline;
-      oCtx.fillRect(ballCX - 2, ballCY - 2, 5, 1);
-      oCtx.fillRect(ballCX - 2, ballCY + 2, 5, 1);
-      oCtx.fillRect(ballCX - 2, ballCY - 2, 1, 5);
-      oCtx.fillRect(ballCX + 2, ballCY - 2, 1, 5);
-      oCtx.fillStyle = Col.pokecenterRoof;
-      oCtx.fillRect(ballCX - 1, ballCY - 1, 3, 3);
+      // Map-specific architectural overlays (PokéCenter sign & P.C. fallback, healing machine, etc.)
+      drawMapOverlays(oCtx, map, camX, camY, state, timeMs);
 
-      // Big red "P.C." letters on the lower-left facade (reference):
-      // 2x glyphs, 10 px tall, starting 1 px inside the building's left
-      // edge (map x 49) and 3 px into the bottom facade row (map y 83).
-      drawPcLettersBig(oCtx, 49 - camX, 83 - camY);
-      }
-
-      // Characters are real PNG sprites (48×60 art, drawn at 24×30 =
-      // an exact 2:1), bottom-aligned to their tile: the sprite overhangs
-      // 4 px to each side and 14 px above its tile, like FireRed.
+      // Characters are real PNG sprites (48×60 art, drawn at 24×30 = 2:1),
+      // bottom-aligned to their tile (overhangs 4 px sides, 14 px above).
       const CHAR_W = 24;
       const CHAR_H = 30;
+      const npcs = Array.isArray(state.activeNpcs) ? state.activeNpcs : map.npcs;
 
-      // Entities sorted by Y for crisp depth overlap
-      const entities = World.NPCS.map((npc) => ({
-        y: (npc.vy !== undefined ? npc.vy : npc.y),
+      const entities = npcs.map((npc) => ({
+        y: npc.vy !== undefined ? npc.vy : npc.y,
         draw: () => {
           const vx = npc.vx !== undefined ? npc.vx : npc.x;
           const vy = npc.vy !== undefined ? npc.vy : npc.y;
           const sp = Sprites.getCharacterCanvasBig(npc.sprite, npc.dir, npc.stepFrame || 0);
           const dx = Math.round(vx * s - camX) - 4;
-          const dy = Math.round(vy * s - camY) - 14;
-          // Ground shadow under the character's feet.
-          oCtx.fillStyle = Col.shadow;
-          oCtx.fillRect(dx + 4, dy + CHAR_H - 2, CHAR_W - 8, 2);
-          oCtx.drawImage(sp, dx, dy, CHAR_W, CHAR_H);
-
-          // "!" reaction when the player talks to this NPC (FireRed).
-          // It is NOT permanent: it only shows ~600 ms after being spoken to.
-          if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
-            const bob = Math.floor(timeMs / 160) % 2;
-            oCtx.fillStyle = Col.outline;
-            oCtx.fillRect(dx + 9, dy - 9 + bob, 6, 7);
-            oCtx.fillStyle = Col.gold;
-            oCtx.fillRect(dx + 10, dy - 8 + bob, 4, 5);
-            oCtx.fillStyle = Col.outline;
-            oCtx.fillRect(dx + 11, dy - 7 + bob, 2, 2);
-            oCtx.fillRect(dx + 11, dy - 4 + bob, 2, 1);
+          if (npc.behindCounter) {
+            // Detrás del mostrador solo se ve de cintura para arriba (Rojo Fuego).
+            const CLIP_H = 20;
+            const dy = Math.round(vy * s - camY) - 4;
+            oCtx.drawImage(sp, 0, 0, CHAR_W, CLIP_H, dx, dy, CHAR_W, CLIP_H);
+            if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
+              drawExclaimBubble(oCtx, dx, dy, timeMs);
+            }
+          } else {
+            const dy = Math.round(vy * s - camY) - 14;
+            oCtx.fillStyle = Col.shadow;
+            oCtx.fillRect(dx + 4, dy + CHAR_H - 2, CHAR_W - 8, 2);
+            oCtx.drawImage(sp, dx, dy, CHAR_W, CHAR_H);
+            if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
+              drawExclaimBubble(oCtx, dx, dy, timeMs);
+            }
           }
         },
       }));
 
-      // Tree canopies above their tiles, Y-sorted with the characters:
-      // a canopy covers a player standing right above its tree. The pond
-      // Pokémon are pushed after these, so they stay visible on top of
-      // the water.
       for (const t of visibleTrees) {
         entities.push({
-          y: t.ty,
+          y: t.sortY,
           draw: () => drawTreeCanopy(oCtx, t.px, t.py, t.tx, t.ty),
         });
       }
 
-      // Decorative world Pokémon (pond only): small, bobbing, purely
-      // scenic — they never block or talk.
-      for (const deco of World.WORLD_POKEMON) {
+      for (const deco of map.decorations) {
+        if (deco.kind && deco.kind !== 'pokemon') continue;
         entities.push({
           y: deco.y,
           draw: () => {
             const sp = Sprites.getPokemonCanvas(deco.species, 2);
-            const bobY = Math.round(Math.sin((timeMs + deco.phase * 450) / 350));
+            const bobY = Math.round(Math.sin((timeMs + (deco.phase || 0) * 450) / 350));
             oCtx.drawImage(sp, deco.x * s - camX, deco.y * s - camY + bobY, s, s);
           },
         });
@@ -1572,13 +1617,14 @@
       entities.sort((a, b) => a.y - b.y);
       entities.forEach((e) => e.draw());
 
-      // 1:1 blit: the offscreen buffer is already the 240×160 screen
-      // (authentic GBA framing, 15×10 tiles). No crop, no upscale — the
-      // pixels are exactly the ones drawn above, so the roof the camera
-      // pulled in with topBias is actually shown, in both orientations.
+      // 1:1 blit: the offscreen buffer is native 240×160 (authentic GBA framing).
       wCtx.imageSmoothingEnabled = false;
       wCtx.clearRect(0, 0, C.width, C.height);
       wCtx.drawImage(offCanvas, 0, 0);
+    }
+
+    function renderOverworld(state, timeMs) {
+      renderMap(state, timeMs);
     }
 
     // ---- Interior del Centro Pokémon (FireRed) ----
@@ -1642,9 +1688,10 @@
       }
     }
 
-    function drawCenterCounter(ctx, px, py, tx, ty, state, timeMs) {
+    function drawCenterCounter(ctx, px, py) {
       const s = C.tileSize;
       // Encimera (5 px) + frente crema con franja roja, como en Rojo Fuego.
+      // La máquina de curar se dibuja en la pasada de overlays (map.overlays).
       ctx.fillStyle = '#f8f4e8';
       ctx.fillRect(px, py, s, 5);
       ctx.fillStyle = '#efe8d0';
@@ -1653,8 +1700,6 @@
       ctx.fillRect(px, py + 8, s, 2);
       ctx.fillStyle = '#dfd8c4';
       ctx.fillRect(px, py + s - 2, s, 2);
-      // La máquina de curar va encima del mostrador, a la izquierda.
-      if (tx === 4) drawHealMachine(ctx, px, py, state, timeMs);
     }
 
     function drawCenterCarpet(ctx, px, py) {
@@ -1732,9 +1777,9 @@
       ctx.fillRect(px + 2, py + s - 4, s - 4, 1);
     }
 
-    function drawCenterTile(ctx, tile, px, py, tx, ty, state, timeMs) {
+    function drawCenterTile(ctx, tile, px, py, tx, ty) {
       if (tile === '#') return drawCenterWall(ctx, px, py);
-      if (tile === '=') return drawCenterCounter(ctx, px, py, tx, ty, state, timeMs);
+      if (tile === '=') return drawCenterCounter(ctx, px, py);
       if (tile === 'r') return drawCenterCarpet(ctx, px, py);
       if (tile === 'E') return drawCenterExit(ctx, px, py);
       if (tile === 'p') {
@@ -1753,62 +1798,7 @@
     }
 
     function renderCenter(state, timeMs) {
-      const s = C.tileSize;
-      oCtx.clearRect(0, 0, C.width, C.height);
-
-      for (let ty = 0; ty < World.getCenterHeight(); ty++) {
-        for (let tx = 0; tx < World.getCenterWidth(); tx++) {
-          drawCenterTile(oCtx, World.getCenterTile(tx, ty), tx * s, ty * s, tx, ty, state, timeMs);
-        }
-      }
-
-      // Personajes ordenados por Y (Joy detrás del mostrador, luego el jugador).
-      const CHAR_W = 24;
-      const CHAR_H = 30;
-      const entities = World.CENTER_NPCS.map((npc) => ({
-        y: npc.y,
-        draw: () => {
-          const sp = Sprites.getCharacterCanvasBig(npc.sprite, npc.dir, 0);
-          const dx = Math.round(npc.x * s) - 4;
-          // Detrás del mostrador solo se ve de cintura para arriba: se
-          // recorta la mitad inferior del sprite, que termina justo en
-          // la encimera (como en Rojo Fuego).
-          const CLIP_H = 20;
-          const dy = Math.round(npc.y * s) - 4;
-          oCtx.drawImage(sp, 0, 0, CHAR_W, CLIP_H, dx, dy, CHAR_W, CLIP_H);
-          if (npc.exclaimUntil && timeMs < npc.exclaimUntil) {
-            const bob = Math.floor(timeMs / 160) % 2;
-            oCtx.fillStyle = Col.outline;
-            oCtx.fillRect(dx + 9, dy - 9 + bob, 6, 7);
-            oCtx.fillStyle = Col.gold;
-            oCtx.fillRect(dx + 10, dy - 8 + bob, 4, 5);
-            oCtx.fillStyle = Col.outline;
-            oCtx.fillRect(dx + 11, dy - 7 + bob, 2, 2);
-            oCtx.fillRect(dx + 11, dy - 4 + bob, 2, 1);
-          }
-        },
-      }));
-
-      entities.push({
-        y: state.visualPos.y,
-        draw: () => {
-          const role = (state.trainer && state.trainer.id) || 'kino';
-          const sp = Sprites.getCharacterCanvasBig(role, state.playerPos.dir, state.stepFrame || 0);
-          const pdx = Math.round(state.visualPos.x * s) - 4;
-          const pdy = Math.round(state.visualPos.y * s) - 14;
-          oCtx.fillStyle = Col.shadow;
-          oCtx.fillRect(pdx + 4, pdy + CHAR_H - 2, CHAR_W - 8, 2);
-          oCtx.drawImage(sp, pdx, pdy, CHAR_W, CHAR_H);
-        },
-      });
-
-      entities.sort((a, b) => a.y - b.y);
-      entities.forEach((e) => e.draw());
-
-      // 1:1 blit, como el exterior.
-      wCtx.imageSmoothingEnabled = false;
-      wCtx.clearRect(0, 0, C.width, C.height);
-      wCtx.drawImage(offCanvas, 0, 0);
+      renderMap(state, timeMs);
     }
 
     // Battle scene in the single 240×160 GBA resolution (same as the overworld).
@@ -2133,7 +2123,7 @@
       if (anim.shakeUntil && timeMs < anim.shakeUntil) bCtx.restore();
     }
 
-    return Object.freeze({ renderOverworld, renderBattle, renderCenter });
+    return Object.freeze({ renderMap, renderOverworld, renderBattle, renderCenter });
   }
 
   PokeRedondela.createRenderer = createRenderer;

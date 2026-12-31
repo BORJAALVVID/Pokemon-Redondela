@@ -74,6 +74,7 @@
     const sfx = {
       blip() { playTone(740, 0.045, 'square', 0.045, 0); },
       confirm() { playSequence([[660, 0.06], [880, 0.08]], 'square', 0.05); },
+      door() { playSequence([[523, 0.055], [659, 0.055], [784, 0.08]], 'triangle', 0.055); },
       cancel() { playSequence([[440, 0.06], [310, 0.08]], 'triangle', 0.06); },
       bump() { playTone(140, 0.06, 'sawtooth', 0.04, 0); },
       // Soft alternating footstep ticks, one per step (FireRed has a step sound).
