@@ -47,158 +47,45 @@
       const s = C.tileSize;
       const h = hash2d(tx, ty);
 
-      // Muted FireRed base grass: the two checker tones are very close, so
-      // the weave is barely visible and the eye reads texture, not tiles.
+      // Coherent FireRed meadow: two very close muted tones in a checker,
+      // so the weave is barely visible and the ground reads as one lawn.
+      // One small grass tuft per tile, in one of four deterministic slots,
+      // and a second smaller tuft on one tile in three — a regular,
+      // dispersed pattern. No dirt patches, no daisies, no speckles, no
+      // clover, no stray flowers: in FireRed the grass is grass, and the
+      // dirt lives only on the paths.
       ctx.fillStyle = (tx + ty) % 2 === 0 ? Col.grassLight : Col.grassMid;
       ctx.fillRect(px, py, s, s);
-      if ((tx + ty) % 2 === 1) {
-        ctx.fillStyle = 'rgba(32, 96, 24, 0.05)';
+      if ((h % 4) === 0) {
+        ctx.fillStyle = 'rgba(28, 88, 40, 0.06)';
         ctx.fillRect(px, py, s, s);
       }
 
-      // Per-tile tone variant (deterministic): one tile in three is a touch
-      // darker, one in five a touch lighter — the meadow stops repeating
-      // the same flat green and reads as uneven ground like the reference.
-      if ((h % 3) === 0) {
-        ctx.fillStyle = 'rgba(28, 88, 40, 0.07)';
-        ctx.fillRect(px, py, s, s);
-      } else if ((h % 5) === 0) {
-        ctx.fillStyle = 'rgba(255, 255, 240, 0.05)';
-        ctx.fillRect(px, py, s, s);
-      }
-
-      // Bare dirt patch: a few tiles of the meadow show worn earth (FireRed
-      // grass is never one unbroken green — paths and clearings interrupt it).
-      if ((h % 29) === 0) {
-        ctx.fillStyle = '#c8a878';
-        ctx.fillRect(px + 3, py + 6, 6, 3);
-        ctx.fillRect(px + 8, py + 10, 5, 2);
-        ctx.fillStyle = '#b89058';
-        ctx.fillRect(px + 4, py + 7, 3, 1);
-        ctx.fillRect(px + 9, py + 11, 2, 1);
-        ctx.fillStyle = Col.pathStone;
-        ctx.fillRect(px + 11, py + 5, 2, 1);
-        ctx.fillRect(px + 5, py + 12, 2, 1);
-      } else if ((h % 37) === 0) {
-        ctx.fillStyle = '#d8b888';
-        ctx.fillRect(px + 6, py + 4, 4, 2);
-        ctx.fillRect(px + 3, py + 11, 3, 2);
-        ctx.fillStyle = '#b89058';
-        ctx.fillRect(px + 7, py + 5, 2, 1);
-      }
-
-      // Mottled dither patches for organic texture
-      ctx.fillStyle = Col.grassTuft;
-      ctx.fillRect(px + (h % 6) + 1, py + ((h >> 3) % 5) + 1, 3, 2);
-      ctx.fillRect(px + ((h >> 6) % 7) + 7, py + ((h >> 9) % 6) + 8, 3, 2);
-      ctx.fillRect(px + ((h >> 11) % 9) + 3, py + ((h >> 13) % 7) + 9, 2, 2);
-
-      // Tiny sunlit grass highlights
-      ctx.fillStyle = Col.grassHighlight;
-      ctx.fillRect(px + ((h >> 12) % 10) + 2, py + ((h >> 15) % 10) + 2, 2, 1);
-      ctx.fillRect(px + ((h >> 18) % 12) + 1, py + ((h >> 21) % 12) + 2, 1, 1);
-      ctx.fillRect(px + ((h >> 22) % 13) + 1, py + ((h >> 25) % 6) + 11, 2, 1);
-
-      // Dense dark grass blade tufts (two clusters per tile)
+      // Primary tuft: three dark blades.
+      const slots = [[3, 5], [9, 4], [5, 10], [10, 9]];
+      const slot = slots[h % 4];
       ctx.fillStyle = Col.grassDark;
-      const bx = px + ((h >> 4) % 10) + 2;
-      const by = py + ((h >> 10) % 9) + 4;
-      ctx.fillRect(bx, by, 1, 2);
-      ctx.fillRect(bx + 2, by + 1, 1, 1);
-      ctx.fillRect(bx + 1, by - 1, 1, 1);
-      const cx = px + ((h >> 16) % 11) + 2;
-      const cy = py + ((h >> 19) % 8) + 6;
-      ctx.fillRect(cx, cy, 1, 2);
-      ctx.fillRect(cx + 2, cy, 1, 1);
-      if ((h & 3) === 0) {
-        ctx.fillRect(px + 12, py + 5, 1, 2);
-        ctx.fillRect(px + 13, py + 6, 1, 1);
+      ctx.fillRect(px + slot[0], py + slot[1], 1, 2);
+      ctx.fillRect(px + slot[0] + 2, py + slot[1] + 1, 1, 1);
+      ctx.fillRect(px + slot[0] + 1, py + slot[1] - 1, 1, 1);
+
+      // Secondary tuft: two mid-green blades, on one tile in three,
+      // mirrored to the opposite corner so the two never stack.
+      // NOTE: unsigned shift (>>>) — h is an unsigned 32-bit hash, and a
+      // signed >> would go negative for half the tiles and crash the
+      // slots[] lookup below.
+      if ((h % 3) === 0) {
+        const slot2 = slots[(h >>> 2) % 4];
+        const sx = 14 - slot2[0];
+        const sy = 13 - slot2[1];
+        ctx.fillStyle = Col.grassTuft;
+        ctx.fillRect(px + sx, py + sy, 1, 2);
+        ctx.fillRect(px + sx + 1, py + sy + 1, 1, 1);
       }
 
-      // Darker bottom edge for tile definition (GBA ground shading)
+      // Darker bottom edge for tile definition (GBA ground shading).
       ctx.fillStyle = 'rgba(32, 96, 24, 0.18)';
       ctx.fillRect(px, py + s - 1, s, 1);
-
-      // Third sparse blade cluster for extra texture
-      if ((h % 5) === 0) {
-        ctx.fillStyle = Col.grassDark;
-        ctx.fillRect(px + ((h >> 8) % 12) + 1, py + ((h >> 17) % 10) + 2, 1, 2);
-        ctx.fillRect(px + ((h >> 8) % 12) + 2, py + ((h >> 17) % 10) + 3, 1, 1);
-      }
-
-      // Rare tiny white daisy with a yellow heart
-      if ((h % 13) === 0) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 12) % 11) + 2, 2, 2);
-        ctx.fillStyle = '#ffe838';
-        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 12) % 11) + 2, 1, 1);
-      }
-
-      // Occasional tiny white/yellow meadow speck
-      if ((h % 7) === 0) {
-        ctx.fillStyle = '#fff8b8';
-        ctx.fillRect(px + ((h >> 7) % 11) + 2, py + ((h >> 14) % 11) + 2, 1, 1);
-      }
-      if ((h % 11) === 0) {
-        ctx.fillStyle = '#ffb8d8';
-        ctx.fillRect(px + ((h >> 5) % 12) + 2, py + ((h >> 8) % 12) + 2, 1, 1);
-      }
-
-      // Clover patch: two dark-green leaves with a lighter heart (reference
-      // grass is never a flat colour — every tile carries small life).
-      if ((h % 9) === 0) {
-        const cx = px + ((h >> 10) % 10) + 2;
-        const cy = py + ((h >> 16) % 10) + 2;
-        ctx.fillStyle = Col.grassDark;
-        ctx.fillRect(cx, cy, 2, 2);
-        ctx.fillRect(cx + 2, cy + 1, 2, 2);
-        ctx.fillStyle = Col.grassTuft;
-        ctx.fillRect(cx + 1, cy + 1, 1, 1);
-      }
-
-      // Tiny red / pink / yellow wildflower dots scattered in the meadow
-      if ((h % 17) === 0) {
-        ctx.fillStyle = '#ff5a6e';
-        ctx.fillRect(px + ((h >> 4) % 12) + 2, py + ((h >> 9) % 12) + 2, 1, 1);
-        ctx.fillStyle = '#ffe838';
-        ctx.fillRect(px + ((h >> 4) % 12) + 3, py + ((h >> 9) % 12) + 2, 1, 1);
-      }
-      if ((h % 19) === 0) {
-        ctx.fillStyle = '#ff8ac0';
-        ctx.fillRect(px + ((h >> 6) % 11) + 2, py + ((h >> 13) % 11) + 2, 1, 1);
-      }
-
-      // A couple of pale pebbles half-buried in the grass
-      if ((h % 23) === 0) {
-        ctx.fillStyle = '#c8c8b0';
-        ctx.fillRect(px + ((h >> 3) % 12) + 2, py + ((h >> 15) % 11) + 3, 2, 1);
-      }
-
-      // Tiny wildflower cluster (red + yellow with white hearts): the
-      // reference meadow is dotted with small flower groups, not just the
-      // dedicated flower tiles — a few grass tiles carry a pair of blooms.
-      if ((h % 31) === 0) {
-        const fx = px + ((h >> 5) % 9) + 3;
-        const fy = py + ((h >> 11) % 9) + 3;
-        ctx.fillStyle = '#ff5a6e';
-        ctx.fillRect(fx, fy, 2, 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fx, fy, 1, 1);
-        ctx.fillStyle = '#ffe838';
-        ctx.fillRect(fx + 4, fy + 3, 2, 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fx + 4, fy + 3, 1, 1);
-      }
-      // Red flower patch like the clusters around the houses in the reference
-      if ((h % 43) === 0) {
-        const rx = px + ((h >> 7) % 10) + 2;
-        const ry = py + ((h >> 13) % 10) + 3;
-        ctx.fillStyle = '#e83858';
-        ctx.fillRect(rx, ry, 2, 2);
-        ctx.fillRect(rx + 3, ry + 2, 2, 2);
-        ctx.fillStyle = '#ff8a68';
-        ctx.fillRect(rx + 1, ry + 1, 1, 1);
-      }
     }
 
     function drawSandPath(ctx, px, py, tx, ty) {
@@ -562,6 +449,17 @@
       ctx.fillStyle = Col.shadow;
       ctx.fillRect(px + 1, py + 12, 14, 3);
 
+      // Benches south of the fountain face north, towards it (the north
+      // benches face south, towards it too): flip the body vertically so
+      // the backrest sits at the bottom of the tile. The shadow stays
+      // underneath, as with every other object.
+      const faceNorth = ty >= 12;
+      ctx.save();
+      if (faceNorth) {
+        ctx.translate(0, 2 * py + C.tileSize);
+        ctx.scale(1, -1);
+      }
+
       // Cast-iron legs & frame
       ctx.fillStyle = Col.benchMetal;
       ctx.fillRect(px + 2, py + 10, 2, 5);
@@ -599,6 +497,7 @@
       ctx.fillStyle = Col.benchMetal;
       ctx.fillRect(px + 1, py + 6, 1, 2);
       ctx.fillRect(px + 14, py + 6, 1, 2);
+      ctx.restore();
     }
 
     function drawFountain(ctx, px, py, timeMs, tx, ty) {
@@ -1376,7 +1275,7 @@
     // Park lamps (farolas) beside the main paths, FireRed style: a dark
     // iron post with a warm glowing head. They stand on grass tiles next
     // to the paths, so the map, collisions and walkable paths are untouched.
-    const LAMP_SPOTS = { '8,7': 1, '16,7': 1, '6,9': 1, '17,9': 1, '8,13': 1, '16,13': 1 };
+    const LAMP_SPOTS = { '8,7': 1, '16,7': 1, '6,9': 1, '18,10': 1, '8,13': 1, '16,13': 1 };
     function drawLamp(ctx, px, py) {
       // Ground shadow at the base
       ctx.fillStyle = Col.shadow;
@@ -1560,9 +1459,9 @@
       }));
 
       // Tree canopies above their tiles, Y-sorted with the characters:
-      // a canopy covers a player standing right above its tree, and the
-      // decorative Pokémon perched on trees (pushed after these) stay
-      // visible on top of the canopy.
+      // a canopy covers a player standing right above its tree. The pond
+      // Pokémon are pushed after these, so they stay visible on top of
+      // the water.
       for (const t of visibleTrees) {
         entities.push({
           y: t.ty,
@@ -1570,8 +1469,8 @@
         });
       }
 
-      // Decorative world Pokémon (pond, trees, bushes, bench, fence):
-      // small, bobbing, purely scenic — they never block or talk.
+      // Decorative world Pokémon (pond only): small, bobbing, purely
+      // scenic — they never block or talk.
       for (const deco of World.WORLD_POKEMON) {
         entities.push({
           y: deco.y,
@@ -1897,3 +1796,4 @@
 
   PokeRedondela.createRenderer = createRenderer;
 })(window);
+

@@ -33,15 +33,15 @@
     'TN.CCCCCW.TPP..NOOOmmmTT',
     'TN.CCDCC...PP..NOOOGUGTT',
     'TTNNPPPNW.TPPU..GGGGGGTT',
-    'TTNNWPW..B.PPUB..W.T.WTT',
+    'TTNNWPW..B.PPUB....T.WTT',
     'TT..PPPPPPPPPPPPPPPP..TT',
-    'TTWWPW.T.PPPPPPWW.TP..TT',
+    'TTWWPW.T.PPPPPPWWPTW..TT',
     'TTUBP...PPFFPPWW.P.B.NTT',
     'TT..P.WWPPFFPP...P.T.NTT',
     'TTW.PPPPPPPPPPPPPPPPUWTT',
     'TUNAAAUU.B.PP.B..GGGGWTT',
     'TUNAAAG.WUTPP.W.TGGGG.TT',
-    'TTNaaaG.WT.PP.WS.GGGG.TT',
+    'TTNaaaG.WT.PPSW..GGGG.TT',
     'TTWGGGG.W.TPPWW..GGGG.TT',
     'TT.GGGG.WU.PPT.W.GGGG.TT',
     'TTTTTTT...PPPP...TTTTTTT',
@@ -103,23 +103,18 @@
   ];
 
   /**
-   * Pokémon decorativos del mundo (como en la referencia: Pokémon sueltos
-   * por el pueblo y en el estanque). Son pura decoración viva: NO bloquean,
-   * NO se puede hablar con ellos y NO afectan a los encuentros de hierba
-   * alta. Todos están sobre baldosas sólidas (estanque, árbol, arbusto,
-   * banco, valla) para que el jugador nunca los atraviese andando.
-   * phase: desfase del balanceo (bamboleo) en el agua / sobre la rama.
+   * Pokémon decorativos del mundo: SOLO donde su hábitat tiene sentido.
+   * Los dos de agua viven en el estanque (la leyenda del mapa ya dice que
+   * el estanque es "con Pokémon de agua"); todo lo demás estaba parado en
+   * medio de la plaza y los caminos y sobraba. Son pura decoración viva:
+   * NO bloquean, NO se puede hablar con ellos y NO afectan a los
+   * encuentros de hierba alta. Están sobre baldosas sólidas (estanque)
+   * para que el jugador nunca los atraviese andando.
+   * phase: desfase del balanceo (bamboleo) en el agua.
    */
   const WORLD_POKEMON = [
     { species: 'squirtle', x: 17, y: 4, phase: 0 },
     { species: 'wartortle', x: 18, y: 5, phase: 2 },
-    { species: 'pidgey', x: 8, y: 2, phase: 1 },
-    { species: 'pidgeotto', x: 9, y: 3, phase: 3 },
-    { species: 'caterpie', x: 13, y: 6, phase: 0 },
-    { species: 'oddish', x: 13, y: 7, phase: 2 },
-    { species: 'bulbasaur', x: 20, y: 5, phase: 1 },
-    { species: 'pikachu', x: 9, y: 7, phase: 0 },
-    { species: 'rattata', x: 2, y: 6, phase: 2 },
   ];
 
   const DIR_VECTORS = Object.freeze({
