@@ -205,6 +205,52 @@
       const s = C.tileSize;
       const h = hash2d(tx, ty);
 
+      // Light grey stone path from the PokéCenter door (reference), not
+      // sand: the two tiles straight below the door, down to the main path.
+      if (tx === 5 && (ty === 6 || ty === 7)) {
+        ctx.fillStyle = '#d8dce0';
+        ctx.fillRect(px, py, s, s);
+        ctx.fillStyle = '#eef0f2';
+        ctx.fillRect(px + 1, py + 1, s - 2, 2);
+        ctx.fillRect(px + 7, py + 5, 3, 1);
+        ctx.fillStyle = '#c4c8cc';
+        ctx.fillRect(px + 2, py + 3, 3, 2);
+        ctx.fillRect(px + 9, py + 7, 4, 2);
+        ctx.fillRect(px + 5, py + 11, 3, 2);
+        ctx.fillStyle = '#a8adb2';
+        ctx.fillRect(px + 4, py + 8, 2, 1);
+        // Borders where the grey path meets grass (same structure as sand)
+        const n = isPathLike(tx, ty - 1);
+        const so = isPathLike(tx, ty + 1);
+        const w = isPathLike(tx - 1, ty);
+        const e = isPathLike(tx + 1, ty);
+        if (!n) {
+          ctx.fillStyle = Col.grassDark;
+          ctx.fillRect(px, py, s, 1);
+          ctx.fillStyle = '#a8adb2';
+          ctx.fillRect(px, py + 1, s, 1);
+        }
+        if (!so) {
+          ctx.fillStyle = '#a8adb2';
+          ctx.fillRect(px, py + s - 2, s, 1);
+          ctx.fillStyle = Col.grassDark;
+          ctx.fillRect(px, py + s - 1, s, 1);
+        }
+        if (!w) {
+          ctx.fillStyle = Col.grassDark;
+          ctx.fillRect(px, py, 1, s);
+          ctx.fillStyle = '#a8adb2';
+          ctx.fillRect(px + 1, py, 1, s);
+        }
+        if (!e) {
+          ctx.fillStyle = '#a8adb2';
+          ctx.fillRect(px + s - 2, py, 1, s);
+          ctx.fillStyle = Col.grassDark;
+          ctx.fillRect(px + s - 1, py, 1, s);
+        }
+        return;
+      }
+
       // Warm golden-ochre sand base
       ctx.fillStyle = Col.pathBase;
       ctx.fillRect(px, py, s, s);
@@ -374,111 +420,91 @@
 
     function drawFlowers(ctx, px, py, timeMs, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
-      const blink = Math.floor(timeMs / 520 + tx) % 2;
-      const cA = blink ? '#ff4868' : '#ffe838';
-      const cB = blink ? '#ffe838' : '#ff68a8';
-
-      // Flower stems & tiny leaves
+      // Red flower clusters like the reference: dark green leaf base with
+      // red blooms (two clusters per tile, static — no colour blink).
+      // Cluster 1 (top-left)
       ctx.fillStyle = Col.grassDark;
-      ctx.fillRect(px + 4, py + 6, 1, 2);
-      ctx.fillRect(px + 11, py + 11, 1, 2);
-      ctx.fillRect(px + 8, py + 4, 1, 1);
+      ctx.fillRect(px + 2, py + 5, 6, 3);
+      ctx.fillRect(px + 3, py + 4, 4, 1);
+      ctx.fillStyle = '#e83858';
+      ctx.fillRect(px + 3, py + 2, 2, 2);
+      ctx.fillRect(px + 6, py + 3, 2, 2);
+      ctx.fillStyle = '#ff8a68';
+      ctx.fillRect(px + 3, py + 2, 1, 1);
+      ctx.fillStyle = '#ffe838';
+      ctx.fillRect(px + 4, py + 3, 1, 1);
 
-      // Flower 1 (top-left)
-      ctx.fillStyle = cA;
-      ctx.fillRect(px + 3, py + 3, 3, 3);
-      ctx.fillRect(px + 2, py + 4, 1, 1);
-      ctx.fillRect(px + 6, py + 4, 1, 1);
+      // Cluster 2 (bottom-right)
+      ctx.fillStyle = Col.grassDark;
+      ctx.fillRect(px + 9, py + 11, 6, 3);
+      ctx.fillRect(px + 10, py + 10, 4, 1);
+      ctx.fillStyle = '#e83858';
+      ctx.fillRect(px + 10, py + 8, 2, 2);
+      ctx.fillRect(px + 13, py + 9, 2, 2);
+      ctx.fillStyle = '#ff8a68';
+      ctx.fillRect(px + 10, py + 8, 1, 1);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px + 4, py + 4, 1, 1);
-
-      // Flower 2 (bottom-right)
-      ctx.fillStyle = cB;
-      ctx.fillRect(px + 10, py + 8, 3, 3);
-      ctx.fillRect(px + 9, py + 9, 1, 1);
-      ctx.fillRect(px + 13, py + 9, 1, 1);
-      ctx.fillStyle = '#fff8c8';
       ctx.fillRect(px + 11, py + 9, 1, 1);
-
-      // Tiny accent bud
-      ctx.fillStyle = '#ff9848';
-      ctx.fillRect(px + 4, py + 12, 2, 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px + 4, py + 12, 1, 1);
     }
 
     function drawTree(ctx, px, py, tx, ty) {
       drawGrassBase(ctx, px, py, tx, ty);
       const h = hash2d(tx, ty);
-      // Four genuinely distinct silhouettes — not a 2 px shift of the same
-      // crown (that read as clones at game scale). Each variant differs in
-      // canopy width AND height AND trunk position, so neighbouring trees
-      // are visibly different trees:
-      //   v0 roble grande: full 16-wide round crown, centred trunk
-      //   v1 pino alto: narrow 10-wide crown, 2 px overhang above the tile,
-      //      pointed top, long trunk — clearly taller and thinner
-      //   v2 roble ancho: full-width crown but low (starts at y=3), trunk
-      //      off-centre to the left — clearly squat and lopsided
-      //   v3 copa pequeña: small 12-wide crown starting at y=4, short
-      //      trunk — clearly a young/bushy tree
-      // A rounded-blob helper draws each layer (outline, dark, mid) so the
-      // shapes are real silhouettes, not the same rects shifted by 2 px.
-      const V = [
-        { x0: 0, x1: 15, top: 0, bot: 12, trunkX: 6, trunkTop: 10, shW: 12, shX: 2, pointed: false, hi: [[3, 2, 6, 4], [8, 3, 4, 3]] },
-        { x0: 3, x1: 12, top: -2, bot: 13, trunkX: 7, trunkTop: 8, shW: 9, shX: 4, pointed: true, hi: [[5, 0, 3, 3], [6, 4, 2, 2]] },
-        { x0: 0, x1: 15, top: 3, bot: 11, trunkX: 3, trunkTop: 11, shW: 14, shX: 1, pointed: false, hi: [[2, 4, 5, 2], [9, 5, 4, 2]] },
-        { x0: 2, x1: 13, top: 4, bot: 12, trunkX: 7, trunkTop: 12, shW: 10, shX: 3, pointed: false, hi: [[4, 5, 4, 2], [8, 6, 3, 2]] },
-      ][h % 4];
-      function blob(x0, x1, top, bot, pointed) {
-        for (let y = top; y <= bot; y++) {
-          let inset = 0;
-          if (y === top || y === bot) inset = 2;
-          else if (y === top + 1 || y === bot - 1) inset = 1;
-          if (pointed && y < top + 4) inset += Math.max(0, 3 - (y - top));
-          ctx.fillRect(px + x0 + inset, py + y, x1 - x0 + 1 - inset * 2, 1);
-        }
-      }
+      // Layered pine like the reference: pale lime tip, light green upper
+      // layers, dark green base, small trunk, dark shadow ellipse under
+      // each tree. One shape for every tree (the reference shows a row of
+      // identical pines); only the height varies by 2 px so a wall of them
+      // does not look stamped from a single tile. Original procedural art:
+      // the rows below are drawn from the reference's shapes, not copied.
+      const tall = (h % 2) === 0;
+      const top = tall ? -2 : 0;
+      // Canopy rows: [dy from canopy top, x0, x1, colour band]
+      const SUN = Col.treeLeafSun; // pale lime tip
+      const LIGHT = Col.treeLeafLight;
+      const MID = Col.treeLeafMid;
+      const DARK = Col.treeLeafDark;
+      const ROWS = [
+        [0, 7, 8, SUN], [1, 6, 9, SUN], [2, 5, 10, SUN],
+        [3, 5, 10, LIGHT], [4, 4, 11, LIGHT], [5, 4, 11, LIGHT],
+        [6, 3, 12, MID], [7, 3, 12, MID], [8, 2, 13, MID],
+        [9, 2, 13, DARK], [10, 1, 14, DARK], [11, 1, 14, DARK],
+        [12, 0, 15, DARK], [13, 1, 14, DARK],
+      ];
 
-      // Soft cast shadow on ground
-      ctx.fillStyle = Col.shadow;
-      ctx.fillRect(px + V.shX, py + 12, V.shW, 4);
-      ctx.fillRect(px + V.shX + 2, py + 11, V.shW - 4, 1);
+      // Dark shadow ellipse under the tree (drawn first: trunk and
+      // canopy overlap it)
+      ctx.fillStyle = '#14501e';
+      ctx.fillRect(px + 3, py + 13, 10, 1);
+      ctx.fillRect(px + 1, py + 14, 14, 1);
+      ctx.fillRect(px + 3, py + 15, 10, 1);
 
-      // Textured bark trunk with root flare (longer on the tall pine)
-      const trunkH = 16 - V.trunkTop;
-      ctx.fillStyle = Col.treeOutline;
-      ctx.fillRect(px + V.trunkX - 1, py + V.trunkTop, 6, trunkH);
+      // Small trunk: 3 px wide, barely visible under the canopy
+      const trunkTop = top + 11;
+      const trunkH = 16 - trunkTop;
       ctx.fillStyle = Col.treeTrunkDark;
-      ctx.fillRect(px + V.trunkX, py + V.trunkTop, 4, trunkH - 1);
+      ctx.fillRect(px + 7, py + trunkTop, 3, trunkH);
       ctx.fillStyle = Col.treeTrunk;
-      ctx.fillRect(px + V.trunkX, py + V.trunkTop, 3, trunkH - 2);
+      ctx.fillRect(px + 8, py + trunkTop, 1, trunkH);
       ctx.fillStyle = Col.treeTrunkLight;
-      ctx.fillRect(px + V.trunkX + 1, py + V.trunkTop, 1, Math.max(2, trunkH - 3));
+      ctx.fillRect(px + 8, py + trunkTop, 1, Math.max(1, trunkH - 2));
 
-      // Outer dark canopy silhouette
-      ctx.fillStyle = Col.treeOutline;
-      blob(V.x0, V.x1, V.top, V.bot, V.pointed);
-
-      // Deep shaded lower foliage (inset, shifted down)
-      ctx.fillStyle = Col.treeLeafDark;
-      blob(V.x0 + 1, V.x1 - 1, V.top + 3, V.bot, V.pointed);
-
-      // Mid saturated emerald puffs (inset more)
-      ctx.fillStyle = Col.treeLeafMid;
-      blob(V.x0 + 2, V.x1 - 2, V.top + 1, V.bot - 2, V.pointed);
-
-      // Sunlit crown highlights (variant-specific spots)
-      ctx.fillStyle = Col.treeLeafLight;
-      for (const [hx, hy, hw, hh] of V.hi) ctx.fillRect(px + hx, py + hy, hw, hh);
-
-      // Bright top leaf glints
-      ctx.fillStyle = Col.treeLeafSun;
-      ctx.fillRect(px + V.x0 + 3, py + Math.max(0, V.top + 1), 2, 1);
-      ctx.fillRect(px + V.x1 - 4, py + V.top + 2, 2, 1);
-
-      // Deeper shaded underside of the canopy
-      ctx.fillStyle = Col.treeLeafDark;
-      ctx.fillRect(px + V.x0 + 2, py + V.bot - 1, V.x1 - V.x0 - 3, 1);
+      // Layered canopy, one row at a time
+      for (const [dy, x0, x1, col] of ROWS) {
+        ctx.fillStyle = col;
+        ctx.fillRect(px + x0, py + top + dy, x1 - x0 + 1, 1);
+      }
+      // Dark scallop ticks at the bottom edge of each upper layer, so the
+      // tiers read as separate layers instead of one smooth triangle
+      ctx.fillStyle = DARK;
+      for (const dy of [2, 5, 8]) {
+        const row = ROWS[dy];
+        ctx.fillRect(px + row[1], py + top + dy, 1, 1);
+        ctx.fillRect(px + row[2], py + top + dy, 1, 1);
+      }
+      // Sunlit glints on the pale tip
+      ctx.fillStyle = '#d8f8a8';
+      ctx.fillRect(px + 6, py + top + 1, 2, 1);
+      ctx.fillRect(px + 9, py + top + 2, 1, 1);
 
       // A drifting leaf or two beneath the canopy
       const lh = hash2d(tx + 31, ty + 17);
@@ -828,6 +854,34 @@
       ctx.fillStyle = pal.base;
       ctx.fillRect(px, py, s, s);
 
+      // PokéCenter roof (reference): red TILE GRID — small squares over
+      // the whole roof, lighter at the top, darker at the sides and at
+      // the eaves. The orange/purple houses keep the shingle rows below.
+      if (roofChar === 'R') {
+        ctx.fillStyle = '#b82020';
+        for (let gx = 4; gx < s; gx += 4) ctx.fillRect(px + gx, py, 1, s);
+        for (let gy = 4; gy < s; gy += 4) ctx.fillRect(px, py + gy, s, 1);
+        // Lighter sunlit top row
+        if (!hasN) {
+          ctx.fillStyle = pal.light;
+          ctx.fillRect(px, py + 1, s, 2);
+          ctx.fillStyle = pal.outline;
+          ctx.fillRect(px, py, s, 1);
+        }
+        // Darker side shading (the reference roof is darker at its edges)
+        ctx.fillStyle = 'rgba(88, 12, 12, 0.35)';
+        ctx.fillRect(px, py, 2, s);
+        ctx.fillRect(px + s - 2, py, 2, s);
+        // Deep shaded eaves on lower roof edge
+        if (!hasS) {
+          ctx.fillStyle = pal.dark;
+          ctx.fillRect(px, py + s - 3, s, 2);
+          ctx.fillStyle = pal.outline;
+          ctx.fillRect(px, py + s - 1, s, 1);
+        }
+        return;
+      }
+
       // Alternating curved tile shingle rows
       for (let ry = 0; ry < s; ry += 4) {
         const offset = (ry / 4) % 2 === 0 ? 0 : 4;
@@ -864,6 +918,25 @@
         ctx.fillStyle = pal.outline;
         ctx.fillRect(px, py + s - 1, s, 1);
       }
+    }
+
+    // Red "P.C." pixel letters for the PokéCenter facade (3×5 glyphs,
+    // drawn by hand so they stay crisp at 16 px — canvas text at this
+    // size blurs). Layout: P, dot, C, dot.
+    function drawPcLetters(ctx, px, py) {
+      const P = [[1, 1, 1], [1, 0, 1], [1, 1, 1], [1, 0, 0], [1, 0, 0]];
+      const Cc = [[1, 1, 1], [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 1]];
+      const ox = px + 2;
+      const oy = py + 5;
+      ctx.fillStyle = Col.pokecenterRoof;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (P[r][c]) ctx.fillRect(ox + c, oy + r, 1, 1);
+          if (Cc[r][c]) ctx.fillRect(ox + 6 + c, oy + r, 1, 1);
+        }
+      }
+      ctx.fillRect(ox + 4, oy + 4, 1, 1);
+      ctx.fillRect(ox + 10, oy + 4, 1, 1);
     }
 
     // House walls, parameterised by palette. The middle tile of a 3-wide
@@ -922,6 +995,28 @@
         return;
       }
 
+      // PokéCenter facade (reference): depth on the building edges and
+      // red "P.C." letters on the bottom-left tile — window above (row 4),
+      // letters below (row 5), like the reference composition.
+      if (wallChar === 'C') {
+        const leftEdge = World.getTile(tx - 1, ty) !== 'C' && World.getTile(tx - 1, ty) !== 'D';
+        const rightEdge = World.getTile(tx + 1, ty) !== 'C' && World.getTile(tx + 1, ty) !== 'D';
+        if (leftEdge) {
+          ctx.fillStyle = 'rgba(64, 80, 100, 0.25)';
+          ctx.fillRect(px, py, 2, s);
+        }
+        if (rightEdge) {
+          ctx.fillStyle = 'rgba(64, 80, 100, 0.25)';
+          ctx.fillRect(px + s - 2, py, 2, s);
+        }
+        const below = World.getTile(tx, ty + 1);
+        if (leftEdge && below !== 'C' && below !== 'D') {
+          // Bottom-left facade tile: red "P.C." pixel letters, no window.
+          drawPcLetters(ctx, px, py);
+          return;
+        }
+      }
+
       // Blue-tinted glass windows with specular diagonal glint
       ctx.fillStyle = pal.trim;
       ctx.fillRect(px + 2, py + 3, 12, 8);
@@ -946,11 +1041,9 @@
       ctx.fillStyle = Col.pokecenterWall;
       ctx.fillRect(px, py, s, s);
 
-      // Door red awning cap
-      ctx.fillStyle = Col.pokecenterRoofDark;
-      ctx.fillRect(px, py, s, 2);
-      ctx.fillStyle = Col.pokecenterRoof;
-      ctx.fillRect(px + 1, py, s - 2, 1);
+      // Subtle plaster shading at the bottom (like the facade tiles)
+      ctx.fillStyle = Col.pokecenterWallShade;
+      ctx.fillRect(px, py + 12, s, 2);
 
       // Steel frame
       ctx.fillStyle = Col.pokecenterTrim;
@@ -958,27 +1051,23 @@
       ctx.fillStyle = Col.pokecenterTrimLight;
       ctx.fillRect(px + 2, py + 2, 12, 1);
 
-      // Double sliding glass panes
+      // Solid blue door (reference: flat blue, no glass, no red awning)
       ctx.fillStyle = Col.doorGlassDark;
       ctx.fillRect(px + 3, py + 4, 10, 10);
       ctx.fillStyle = Col.doorGlass;
-      ctx.fillRect(px + 4, py + 4, 8, 9);
+      ctx.fillRect(px + 4, py + 4, 8, 10);
       ctx.fillStyle = Col.doorGlassShine;
-      ctx.fillRect(px + 4, py + 5, 2, 3);
-      ctx.fillRect(px + 9, py + 6, 2, 2);
+      ctx.fillRect(px + 4, py + 4, 8, 1);
 
-      // Center sliding seam & handles
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px + 7, py + 4, 2, 10);
+      // Small handle
+      ctx.fillStyle = Col.gold;
+      ctx.fillRect(px + 11, py + 9, 2, 1);
+
+      // Bottom stone plinth trim (like the facade tiles)
       ctx.fillStyle = Col.pokecenterTrim;
-      ctx.fillRect(px + 7, py + 8, 1, 2);
-      ctx.fillRect(px + 8, py + 8, 1, 2);
-
-      // Welcome mat on threshold
-      ctx.fillStyle = Col.pokecenterRoofDark;
-      ctx.fillRect(px + 3, py + 14, 10, 2);
-      ctx.fillStyle = Col.pokecenterRoof;
-      ctx.fillRect(px + 4, py + 14, 8, 1);
+      ctx.fillRect(px, py + s - 2, s, 2);
+      ctx.fillStyle = Col.pokecenterTrimLight;
+      ctx.fillRect(px, py + s - 3, s, 1);
     }
 
     function drawSign(ctx, px, py, tx, ty) {
@@ -1345,28 +1434,40 @@
         }
       }
 
-      // Crisp GBA-style PokéCenter sign — on the WALL above the door (row 4),
-      // not on the roof: the roof row sits at the very top of the frame when
-      // the player approaches and the sign was cut off there. On the facade,
-      // like FireRed's PokéCenter, it is always fully visible.
-      const signX = 5 * s - camX - 10;
-      const signY = 4 * s - camY + 2;
+      // Big Poké Ball sign on the facade above the door (reference):
+      // white mount, red top half, white bottom half, red centre button.
+      // Centred on the door (col 5), overlapping the roof's lower edge
+      // like FireRed's PokéCenter sign — on the facade, not the roof, so
+      // it is always fully visible when the player approaches.
+      const ballCX = 5 * s - camX + 8;
+      const ballCY = 4 * s - camY + 2;
+      const ballR = 12;
+      // White mount bar behind the ball
       oCtx.fillStyle = Col.pokecenterRoofOutline;
-      oCtx.fillRect(signX - 1, signY - 1, 38, 12);
+      oCtx.fillRect(ballCX - 17, ballCY - 5, 34, 10);
       oCtx.fillStyle = '#ffffff';
-      oCtx.fillRect(signX, signY, 36, 10);
-      oCtx.fillStyle = Col.pokecenterRoof;
-      oCtx.fillRect(signX, signY, 36, 2);
-      // Mini Poké Ball dot
-      oCtx.fillStyle = Col.pokecenterRoof;
-      oCtx.fillRect(signX + 3, signY + 4, 4, 2);
+      oCtx.fillRect(ballCX - 16, ballCY - 4, 32, 8);
+      // Ball: dark rim first (1 px larger), then red top / white bottom
+      for (let dy = -ballR - 1; dy <= ballR + 1; dy++) {
+        const half = Math.floor(Math.sqrt((ballR + 1) * (ballR + 1) - dy * dy));
+        oCtx.fillStyle = Col.pokecenterRoofOutline;
+        oCtx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
+      }
+      for (let dy = -ballR; dy <= ballR; dy++) {
+        const half = Math.floor(Math.sqrt(ballR * ballR - dy * dy));
+        oCtx.fillStyle = dy === 0 ? Col.outline : (dy < 0 ? Col.pokecenterRoof : '#ffffff');
+        oCtx.fillRect(ballCX - half, ballCY + dy, half * 2 + 1, 1);
+      }
+      // Centre button: white ring, dark edge, red middle
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(ballCX - 3, ballCY - 3, 7, 7);
       oCtx.fillStyle = Col.outline;
-      oCtx.fillRect(signX + 3, signY + 6, 4, 1);
-      oCtx.fillStyle = '#e0e8f0';
-      oCtx.fillRect(signX + 3, signY + 7, 4, 1);
-      oCtx.fillStyle = Col.pokecenterRoofDark;
-      oCtx.font = 'bold 8px monospace';
-      oCtx.fillText('POKÉ', signX + 10, signY + 9);
+      oCtx.fillRect(ballCX - 3, ballCY - 3, 7, 1);
+      oCtx.fillRect(ballCX - 3, ballCY + 3, 7, 1);
+      oCtx.fillRect(ballCX - 3, ballCY - 3, 1, 7);
+      oCtx.fillRect(ballCX + 3, ballCY - 3, 1, 7);
+      oCtx.fillStyle = Col.pokecenterRoof;
+      oCtx.fillRect(ballCX - 1, ballCY - 1, 3, 3);
 
       // Characters are real PNG sprites (48×60 art, drawn at 24×30 =
       // an exact 2:1), bottom-aligned to their tile: the sprite overhangs
