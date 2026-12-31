@@ -251,10 +251,10 @@ body { display: flex; align-items: center; justify-content: center; }
 /* Moves grid inside the 33% panel: compact buttons, type badge hidden, and
    1fr rows so the 2×2 grid + meta bar share the panel height instead of
    overflowing it (the meta bar used to stick out below the panel). */
-.battle-panel .move-btn { padding: 1px 6px; border-width: 1px; justify-content: center; }
+.battle-panel .move-btn { padding: 0 6px; border-width: 1px; justify-content: center; }
 .battle-panel .move-btn > div:last-child { display: none; }
-.battle-panel .move-meta-bar { font-size: 0.58rem; }
-.battle-panel .mini-back-btn { padding: 1px 8px; }
+.battle-panel .move-meta-bar { font-family: var(--font-pixel); font-size: 0.8rem; line-height: 1; }
+.battle-panel .mini-back-btn { padding: 0 8px; font-size: 0.8rem; line-height: 1; }
 
 .poke-name { font-family: var(--font-pixel); font-weight: 900; font-size: 0.73rem; line-height: 1; letter-spacing: 0.03em; color: #20242c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .poke-lv { font-family: var(--font-pixel); font-weight: 800; font-size: 0.73rem; line-height: 1; color: #384450; flex-shrink: 0; }
@@ -341,10 +341,12 @@ body { display: flex; align-items: center; justify-content: center; }
   border-radius: var(--radius-sm);
   padding: 6px 8px;
   font-family: var(--font-pixel);
-  /* 0.8rem so even the longest message ("¿Qué debería hacer
-     Charmeleon?") wraps to 3 lines and still fits the box height. */
-  font-size: 0.8rem;
-  line-height: 1.35;
+  /* 1rem so the pixel font actually reads as one on a phone (at 0.8rem
+     VT323 came out tiny and thin); line-height 1.2 keeps even the longest
+     3-line messages inside the box, and the compact/tiny tiers below
+     still catch anything longer. */
+  font-size: 1rem;
+  line-height: 1.2;
   font-weight: 700;
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
   cursor: pointer;
@@ -354,8 +356,8 @@ body { display: flex; align-items: center; justify-content: center; }
    this class when the full text would overflow at the normal size, so no
    battle message is ever clipped. A second, smaller tier (tiny) covers
    the longest messages on narrow phones. */
-.battle-msg-box.compact { font-size: 0.62rem; }
-.battle-msg-box.tiny { font-size: 0.5rem; }
+.battle-msg-box.compact { font-size: 0.8rem; }
+.battle-msg-box.tiny { font-size: 0.66rem; }
 .battle-msg-text {
   display: block;
   /* No default <p> margins: they alone ate ~26 px and clipped the 3rd line. */
@@ -385,9 +387,14 @@ body { display: flex; align-items: center; justify-content: center; }
 .b-btn {
   border: none;
   border-radius: 0;
+  /* Battle menu in the same pixel font as the dialogue (FireRed): the
+     menu used to be the one battle text still in generic sans. VT323 is
+     narrow, so 1.05rem reads about like the old 0.76rem sans and the
+     1fr rows (24px portrait) still clear it easily. */
+  font-family: var(--font-pixel);
   font-weight: 900;
-  font-size: 0.76rem;
-  line-height: 1.15;
+  font-size: 1.05rem;
+  line-height: 1.1;
   letter-spacing: 0.03em;
   color: #20242c;
   background: transparent;
@@ -419,15 +426,15 @@ body { display: flex; align-items: center; justify-content: center; }
 .move-btn { border: 2px solid var(--color-panel-border); border-radius: 5px; background: #fff; padding: 5px 6px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
 .move-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .move-btn-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-.move-btn-name { font-weight: 800; font-size: 0.66rem; color: var(--color-text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.move-btn-name { font-family: var(--font-pixel); font-weight: 800; font-size: 0.9rem; line-height: 1; color: var(--color-text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .move-btn-pp { font-family: var(--font-pixel); font-size: 0.64rem; color: var(--color-text-muted); }
-.move-meta-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.67rem; color: var(--color-text-muted); gap: 6px; }
+.move-meta-bar { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-pixel); font-size: 0.85rem; line-height: 1; color: var(--color-text-muted); gap: 6px; }
 
 .battle-subpanel { width: 100%; background: var(--color-panel-bg); border: 3px solid #7058a8; border-radius: var(--radius-sm); padding: 6px; display: flex; flex-direction: column; gap: 5px; max-height: 100%; overflow-y: auto; }
 .subpanel-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
-.list-item-btn { width: 100%; border: 1.5px solid #b4c0cc; border-radius: 5px; background: #fff; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 700; cursor: pointer; color: var(--color-text-dark); gap: 8px; }
+.list-item-btn { width: 100%; border: 1.5px solid #b4c0cc; border-radius: 5px; background: #fff; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-family: var(--font-pixel); font-size: 0.95rem; line-height: 1.1; font-weight: 700; cursor: pointer; color: var(--color-text-dark); gap: 8px; }
 .list-item-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.mini-back-btn { align-self: flex-end; border: 1.5px solid var(--color-panel-border); border-radius: 4px; background: #e4e8ee; color: var(--color-text-dark); font-size: 0.68rem; font-weight: 800; padding: 3px 8px; cursor: pointer; }
+.mini-back-btn { align-self: flex-end; border: 1.5px solid var(--color-panel-border); border-radius: 4px; background: #e4e8ee; color: var(--color-text-dark); font-family: var(--font-pixel); font-size: 0.9rem; line-height: 1.1; font-weight: 800; padding: 3px 8px; cursor: pointer; }
 
 .dialogue-box { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 15; background: var(--color-panel-bg); border: 3px solid var(--color-panel-border); box-shadow: inset 0 0 0 2px #d0d8e0, 0 4px 14px rgba(0,0,0,0.4); border-radius: var(--radius-md); padding: 10px 14px 12px; cursor: pointer; }
 .dialogue-speaker { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 4px; background: var(--color-trainer-primary); color: #fff; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; }

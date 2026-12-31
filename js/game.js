@@ -506,6 +506,10 @@
 
       state.mode = 'battle';
       ui.showScreen('battle');
+      // The enemy HUD is hidden during a trainer's challenge (it would name
+      // the Pokémon before it is thrown) and must never stay hidden into
+      // the next battle, so reset it here for every battle.
+      ui.setEnemyHudHidden(false);
       ui.renderBattleHud(battle);
 
       // Battle intro (FireRed): the enemy slides in from the right while the
@@ -516,7 +520,36 @@
       battle.anim.flashDuration = 220;
 
       if (battle.isTrainer) {
-        await sayBattle(`¡${battle.trainerTitle} te desafía! Sacó a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level}).`, 1350);
+        // FireRed trainer intro: Breogán stands on the enemy side while he
+        // issues the challenge; his Pokémon stays hidden (and so does its
+        // HP box) until he throws the ball for it.
+        const challengeMs = 1350;
+        battle.anim.trainerVisible = true;
+        battle.anim.enemyHiddenUntil = introNow + challengeMs + 450;
+        ui.setEnemyHudHidden(true);
+        await sayBattle(`¡${battle.trainerTitle} te desafía!`, challengeMs);
+        // The throw: the ball arcs from his hand, then he steps out / fades
+        // as the Pokémon comes out of it (short send-out flash, with its
+        // own duration — same rule as the 906c437 blank-screen fix).
+        const throwStart = global.performance.now();
+        battle.anim.trainerThrow = { start: throwStart, until: throwStart + 450 };
+        battle.anim.trainerFade = { start: throwStart + 350, until: throwStart + 650 };
+        battle.anim.trainerUntil = throwStart + 650;
+        battle.anim.enemyHiddenUntil = throwStart + 450;
+        // Send-out flash exactly as the ball opens (FireRed). The flash
+        // must be assigned AT ball-land: the renderer fades it over its
+        // own duration from the moment it is set, so assigning it at
+        // throw time would hold it at full white for the whole throw
+        // (the 906c437 blank-screen bug, same shape).
+        global.setTimeout(() => {
+          battle.anim.flashUntil = global.performance.now() + 220;
+          battle.anim.flashDuration = 220;
+        }, 450);
+        Audio.sfx.pokeball();
+        await waitBattleTap(650);
+        ui.setEnemyHudHidden(false);
+        ui.renderBattleHud(battle);
+        await sayBattle(`¡${battle.trainerTitle} sacó a ${battle.enemyActive.name} (Nv.${battle.enemyActive.level})!`, 1000);
       } else {
         const rareNote = battle.enemyActive.speciesId === 'pikachu' ? ' ¡Es rarísimo!' : '';
         await sayBattle(`¡Un ${battle.enemyActive.name} salvaje (Nv.${battle.enemyActive.level}) apareció!${rareNote}`, 1250);

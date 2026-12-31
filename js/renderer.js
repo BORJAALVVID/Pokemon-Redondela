@@ -1695,6 +1695,9 @@
         anim.faint &&
         anim.faint.mon === battleState.enemyActive &&
         timeMs >= anim.faint.start + 600;
+      // During a trainer's challenge the Pokémon is still in its ball:
+      // hidden until the throw lands (enemyHiddenUntil), never drawn early.
+      const enemyHidden = anim.enemyHiddenUntil && timeMs < anim.enemyHiddenUntil;
       if (anim.pokeball) {
         const pb = Sprites.getPokemonCanvas('pokeball', 2);
         const shakeX = anim.pokeball.shaking ? Math.sin(timeMs / 45) * 3 : 0;
@@ -1703,7 +1706,7 @@
         bCtx.ellipse(188, 62, 11, 3, 0, 0, Math.PI * 2);
         bCtx.fill();
         bCtx.drawImage(pb, Math.round(170 + shakeX), Math.round(24));
-      } else if (battleState.enemyActive && !enemyGone) {
+      } else if (battleState.enemyActive && !enemyGone && !enemyHidden) {
         const flashHide = anim.enemyHitUntil && timeMs < anim.enemyHitUntil && Math.floor(timeMs / 60) % 2 === 0;
         if (!flashHide) {
           // Scale 3 (96×96 canvas) drawn at 57×57: a true higher-detail
@@ -1723,6 +1726,41 @@
           bCtx.drawImage(eSprite, Math.round(160 + lungeX + enemySlideX), Math.round(5 + bob * 0.5 + (ft ? ft.sink : 0)), 57, 57);
           bCtx.globalAlpha = 1;
         }
+      }
+
+      // Trainer intro (FireRed): the rival stands on the enemy side during
+      // the challenge and throws the ball his Pokémon comes out of. He
+      // faces left (towards the player); frame 1 is the throwing pose.
+      // 48×60 at (164, 2): feet on the enemy platform (y ~62, like the
+      // Pokémon's), clear of the enemy HP box (top-left) and the player
+      // HP box. He fades out as the ball lands; the Pokémon appears on
+      // the platform in his place.
+      if (anim.trainerVisible && (!anim.trainerUntil || timeMs < anim.trainerUntil)) {
+        let tAlpha = 1;
+        if (anim.trainerFade && timeMs >= anim.trainerFade.start) {
+          const ft = Math.min(1, (timeMs - anim.trainerFade.start) / Math.max(1, anim.trainerFade.until - anim.trainerFade.start));
+          tAlpha = 1 - ft;
+        }
+        if (tAlpha > 0) {
+          const throwing = anim.trainerThrow && timeMs >= anim.trainerThrow.start && timeMs < anim.trainerThrow.until;
+          const tSprite = Sprites.getCharacterCanvasBig('rival', 'left', throwing ? 1 : 0);
+          bCtx.globalAlpha = tAlpha;
+          bCtx.fillStyle = Col.shadowStrong;
+          bCtx.beginPath();
+          bCtx.ellipse(188, 62, 18, 4, 0, 0, Math.PI * 2);
+          bCtx.fill();
+          bCtx.drawImage(tSprite, 164, 2, 48, 60);
+          bCtx.globalAlpha = 1;
+        }
+      }
+
+      // The trainer's throw: the ball arcs from his hand to the platform.
+      if (anim.trainerThrow && timeMs >= anim.trainerThrow.start && timeMs < anim.trainerThrow.until) {
+        const t = Math.min(1, (timeMs - anim.trainerThrow.start) / 450);
+        const bx = Math.round(172 + (186 - 172) * t);
+        const by = Math.round(28 + (50 - 28) * t - Math.sin(t * Math.PI) * 22);
+        const pb = Sprites.getPokemonCanvas('pokeball', 2);
+        bCtx.drawImage(pb, bx, by);
       }
 
       // Intro: the player's Poké Ball arcs in from the bottom-left.

@@ -45,6 +45,7 @@
       btnMenuTop: $('btn-menu-top'),
       btnSelectMenu: $('btn-select-menu'),
       // Battle HUD
+      enemyHud: $('enemy-hud'),
       enemyName: $('enemy-name'),
       enemyLv: $('enemy-lv'),
       enemyHpFill: $('enemy-hp-fill'),
@@ -175,6 +176,13 @@
       if (ratio > 0.5) return T.colors.hpHigh;
       if (ratio > 0.2) return T.colors.hpMid;
       return T.colors.hpLow;
+    }
+
+    // Hides the enemy HP box while a trainer is still holding the ball
+    // (the challenge must not name the Pokémon before the throw); the
+    // content is untouched, only the box itself is hidden.
+    function setEnemyHudHidden(hidden) {
+      if (els.enemyHud) els.enemyHud.classList.toggle('hidden', !!hidden);
     }
 
     function renderBattleHud(battleState) {
@@ -560,6 +568,7 @@
       updateOverworldHud,
       showToast,
       renderBattleHud,
+      setEnemyHudHidden,
       stopBattleHudAnim,
       isTyping,
       completeTyping,
